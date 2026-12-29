@@ -119,6 +119,8 @@ Token-authenticated uploads into the private bucket, for scripts. Code is in
 - Each call costs one Class A and one or more Class B operations.
 - `lib/api/openapi.js` feeds both `/api/v1/openapi.json` and `/docs/api`. Update it
   with any behaviour change; a test compares it to the routes.
+- Docs code is coloured by Shiki at build time (`lib/highlight.js`). Never import it
+  from a client component; it would ship the grammars to the browser.
 - Copying an object (trash restore, rename, move) drops its stored SHA-256.
 - Never log error messages, headers or URLs from these routes.
 

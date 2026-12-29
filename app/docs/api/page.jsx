@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import Image from 'next/image';
 import Link from 'next/link';
+import { ExternalLink } from 'lucide-react';
 import Logo from '@/assets/logo/logo.svg';
 import CodeBlock from '@/app/components/docs/CodeBlock';
 import { openapi } from '@/lib/api/openapi';
@@ -69,7 +70,9 @@ function curlFor({ url, method, op }) {
   if (op.operationId === 'uploadDirect') {
     lines.push(`  -H "X-Content-SHA256: $(openssl dgst -sha256 -r note.txt | cut -d ' ' -f 1)"`, `  -H 'Content-Type: text/plain'`, '  --upload-file note.txt');
   } else if (op.requestBody) {
-    lines.push(`  -H 'Content-Type: application/json'`, `  --data '${JSON.stringify(op.requestBody.content['application/json'].example)}'`);
+    const { example } = op.requestBody.content['application/json'];
+    const body = Object.keys(example).length > 1 ? JSON.stringify(example, null, 2).replace(/\n/g, '\n  ') : JSON.stringify(example);
+    lines.push(`  -H 'Content-Type: application/json'`, `  --data '${body}'`);
   }
   return lines.join(' \\\n');
 }
@@ -122,7 +125,7 @@ function Endpoint({ endpoint }) {
       )}
 
       <CodeBlock title="Request" code={curlFor(endpoint)} />
-      <CodeBlock title={`Response ${status}`} code={JSON.stringify(success.content['application/json'].example, null, 2)} />
+      <CodeBlock title={`Response ${status}`} lang="json" code={JSON.stringify(success.content['application/json'].example, null, 2)} />
 
       <p className="text-sm text-ink-muted">
         <span className="text-ink">Errors: </span>
@@ -185,7 +188,10 @@ export default function ApiDocsPage() {
           <Image src={Logo} alt="" width={28} height={28} priority /> R2 Drive
         </Link>
         <nav className="flex items-center gap-2 text-sm">
-          <a href="/api/v1/openapi.json" className="btn-neutral !px-3 !py-1.5">OpenAPI</a>
+          <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer" className="btn-neutral flex items-center gap-1.5 !px-3 !py-1.5">
+            OpenAPI <ExternalLink size={13} aria-hidden="true" className="text-ink-muted" />
+            <span className="sr-only">(opens in a new tab)</span>
+          </a>
           <Link href="/upload/tokens" className="btn-neutral !px-3 !py-1.5">Tokens</Link>
         </nav>
       </header>
@@ -216,7 +222,7 @@ export default function ApiDocsPage() {
 
           <Section id="authentication" title="Authentication">
             <p className="text-ink-muted"><Rich>{'Send the token with every request. Tokens start with `r2d_` and are shown once, when you create them. The server keeps only a hash, so a lost token must be replaced.'}</Rich></p>
-            <CodeBlock title="Header" code="Authorization: Bearer r2d_EXAMPLE_TOKEN" />
+            <CodeBlock title="Header" lang="http" code="Authorization: Bearer r2d_EXAMPLE_TOKEN" />
             <h3 className="font-semibold">Scopes</h3>
             <Table
               head={['Scope', 'Allows']}
@@ -255,7 +261,7 @@ export default function ApiDocsPage() {
 
           <Section id="errors" title="Errors">
             <p className="text-ink-muted"><Rich>{'Every API error has the same shape. Use `code` in your scripts, because `message` can change. Quote `requestId` when you report a problem.'}</Rich></p>
-            <CodeBlock title="Error" code={JSON.stringify({ error: { code: 'path_exists', message: ERRORS.path_exists.message, requestId: 'req_00000000-0000-4000-8000-000000000000' } }, null, 2)} />
+            <CodeBlock title="Error" lang="json" code={JSON.stringify({ error: { code: 'path_exists', message: ERRORS.path_exists.message, requestId: 'req_00000000-0000-4000-8000-000000000000' } }, null, 2)} />
             <Table head={['Code', 'Status', 'Meaning']} rows={Object.entries(ERRORS).map(([code, e]) => [`\`${code}\``, String(e.status), e.message])} />
             <p className="text-ink-muted"><Rich>{'Retry 429, 500 and 503, and wait for `Retry-After` seconds if it is sent. Do not retry other errors without changing the request. The PUT to R2 is answered by R2 itself, in XML: 400 means the bytes do not match the SHA-256, 403 means the URL expired or a header is wrong, and 412 means the path is taken.'}</Rich></p>
           </Section>
