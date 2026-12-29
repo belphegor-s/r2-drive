@@ -80,6 +80,11 @@ button {
   border-radius: 6px;
 }
 
+/* In-page links glide on pages that opt in (the API docs). Reduced motion, below, wins. */
+html:has([data-smooth-scroll]) {
+  scroll-behavior: smooth;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
