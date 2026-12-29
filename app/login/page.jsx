@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
-import { ArrowRight, Eye, EyeOff } from 'lucide-react';
+import { ChevronRight, Eye, EyeOff } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
@@ -150,7 +150,7 @@ export default function LoginPage() {
             className="group -mx-1 inline-flex items-center gap-0.5 rounded px-1 py-1.5 text-ink-muted transition-colors hover:text-ink"
           >
             API docs
-            <ArrowRight size={12} aria-hidden="true" className="transition-transform group-hover:translate-x-0.5" />
+            <ChevronRight size={14} aria-hidden="true" className="-mr-0.5 transition-transform group-hover:translate-x-0.5" />
           </Link>
         </p>
       </motion.div>
