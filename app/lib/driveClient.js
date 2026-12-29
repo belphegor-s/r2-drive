@@ -10,7 +10,7 @@ async function jsonFetch(url, opts = {}) {
   let body;
   try { body = text ? JSON.parse(text) : {}; } catch { body = { raw: text }; }
   if (!res.ok) {
-    const err = new Error(body?.error || res.statusText || 'Request failed');
+    const err = new Error(body?.error?.message || body?.error || res.statusText || 'Request failed');
     err.status = res.status;
     err.body = body;
     throw err;
@@ -232,3 +232,9 @@ export async function downloadZipWithProgress(scope, payload, filename = 'downlo
 
   return { bytes: received };
 }
+
+export const tokenApi = {
+  list: () => jsonFetch('/api/tokens'),
+  create: (input) => jsonFetch('/api/tokens', { method: 'POST', body: JSON.stringify(input) }),
+  revoke: (id) => jsonFetch(`/api/tokens/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+};

@@ -51,6 +51,7 @@ export const SHORTCUTS = [
 
   // ─── File actions ────────────────────────────────────────────────────────
   { id: 'newFolder',    combo: 'n',            group: 'Files', label: 'New folder' },
+  { id: 'newNote',      combo: 'shift+n',      group: 'Files', label: 'Quick note' },
   { id: 'uploadFiles',  combo: 'u',            group: 'Files', label: 'Upload files' },
   { id: 'uploadFolder', combo: 'shift+u',      group: 'Files', label: 'Upload folder' },
   { id: 'rename',       combo: 'f2',           group: 'Files', label: 'Rename' },

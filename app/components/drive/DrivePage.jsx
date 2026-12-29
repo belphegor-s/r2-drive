@@ -6,7 +6,7 @@ import toast from 'react-hot-toast';
 import {
   Eye, Download, Pencil, Move, Copy, Trash2, Share2, Link as LinkIcon, FolderOpen, Archive,
   Star, Scissors, ClipboardPaste, Info, FolderPlus, Upload, FolderUp, LayoutGrid, List,
-  RefreshCw, Keyboard, Clock, PanelRight, Files, ShieldAlert,
+  RefreshCw, Keyboard, KeyRound, Clock, PanelRight, Files, ShieldAlert, NotebookPen,
 } from 'lucide-react';
 import Navbar from '@/app/components/Navbar';
 import Sidebar from './Sidebar';
@@ -19,6 +19,7 @@ import ContextMenu from './ContextMenu';
 import SelectionBar from './SelectionBar';
 import PreviewModal from './PreviewModal';
 import NewFolderModal from './NewFolderModal';
+import NoteEditor from './NoteEditor';
 import RenameDialog from './RenameDialog';
 import ConfirmDialog from './ConfirmDialog';
 import MoveCopyDialog from './MoveCopyDialog';
@@ -40,6 +41,7 @@ import usePersistentState from '@/app/hooks/usePersistentState';
 import useMediaQuery from '@/app/hooks/useMediaQuery';
 import { driveApi, downloadFileWithProgress, downloadZipWithProgress } from '@/app/lib/driveClient';
 import { uploadEntries, fileListToEntries, snapshotDataTransferEntries, walkSnapshot } from '@/app/lib/uploadClient';
+import { noteFile } from '@/app/lib/notes';
 import { categoryOf } from '@/app/lib/fileTypes';
 import { DRAG_MIME } from '@/app/lib/dnd';
 import { clearSelection } from '@/app/lib/interaction';
@@ -136,6 +138,8 @@ export default function DrivePage({ scope }) {
 
   const [newFolderOpen, setNewFolderOpen] = useState(false);
   const [creatingFolder, setCreatingFolder] = useState(false);
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [savingNote, setSavingNote] = useState(false);
   const [renameTarget, setRenameTarget] = useState(null);
   const [renaming, setRenaming] = useState(false);
   const [confirm, setConfirm] = useState(null);
@@ -167,7 +171,7 @@ export default function DrivePage({ scope }) {
 
   const anyModalOpen =
     Boolean(previewKey) || Boolean(confirm) || Boolean(renameTarget) || Boolean(moveDialog) ||
-    Boolean(shareKey) || newFolderOpen || paletteOpen || shortcutsOpen || trashOpen;
+    Boolean(shareKey) || newFolderOpen || noteOpen || paletteOpen || shortcutsOpen || trashOpen;
 
   // ─── Data shaping ────────────────────────────────────────────────────────
   const baseData = useMemo(() => {
@@ -789,6 +793,12 @@ export default function DrivePage({ scope }) {
     [scope, prefix, refreshAll, patchBatch],
   );
 
+  // Notes land in the current folder, so leave the virtual views first.
+  const openNote = useCallback(() => {
+    setViewMode('browse');
+    setNoteOpen(true);
+  }, []);
+
   const cancelBatch = useCallback((id) => batchControllers.current.get(id)?.abort(), []);
 
   const onUploadFiles = useCallback(
@@ -993,6 +1003,7 @@ export default function DrivePage({ scope }) {
       { id: 'cmd-upload-files', label: 'Upload files', keywords: 'add new', icon: <Upload size={15} />, shortcut: shortcutLabel('uploadFiles'), run: () => fileInputRef.current?.click() },
       { id: 'cmd-upload-folder', label: 'Upload folder', keywords: 'directory add', icon: <FolderUp size={15} />, shortcut: shortcutLabel('uploadFolder'), hidden: !canUploadFolder, run: () => folderInputRef.current?.click() },
       { id: 'cmd-new-folder', label: 'New folder', keywords: 'create mkdir', icon: <FolderPlus size={15} />, shortcut: shortcutLabel('newFolder'), run: () => setNewFolderOpen(true) },
+      { id: 'cmd-new-note', label: 'Quick note', keywords: 'markdown write text memo new', icon: <NotebookPen size={15} />, shortcut: shortcutLabel('newNote'), run: openNote },
       { id: 'cmd-refresh', label: 'Refresh listing', keywords: 'reload sync', icon: <RefreshCw size={15} />, shortcut: shortcutLabel('refresh'), run: refreshAll },
       { id: 'cmd-view', label: view === 'grid' ? 'Switch to list view' : 'Switch to grid view', keywords: 'layout toggle', icon: view === 'grid' ? <List size={15} /> : <LayoutGrid size={15} />, shortcut: shortcutLabel('toggleView'), run: () => setView(view === 'grid' ? 'list' : 'grid') },
       { id: 'cmd-details', label: detailsOpen ? 'Hide details panel' : 'Show details panel', keywords: 'info sidebar', icon: <PanelRight size={15} />, shortcut: shortcutLabel('toggleDetails'), run: () => setDetailsOpen(!detailsOpen) },
@@ -1005,6 +1016,7 @@ export default function DrivePage({ scope }) {
       { id: 'cmd-trash-sel', label: 'Move selection to trash', keywords: 'delete remove', icon: <Trash2 size={15} />, hidden: selection.size === 0, shortcut: shortcutLabel('trash'), run: () => askDelete(selectionItems()) },
       { id: 'cmd-shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: <Keyboard size={15} />, shortcut: shortcutLabel('help'), run: () => setShortcutsOpen(true) },
       { id: 'cmd-switch', label: scope === 'public' ? 'Switch to private drive' : 'Switch to public drive', keywords: 'scope bucket', icon: <Files size={15} />, run: () => router.push(scope === 'public' ? '/upload/private' : '/upload/public') },
+      { id: 'cmd-tokens', label: 'API tokens', keywords: 'key access developer docs', icon: <KeyRound size={15} />, run: () => router.push('/upload/tokens') },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view, detailsOpen, clipboard.has, selection.size, scope, canUploadFolder, refreshAll, navigate, router],
@@ -1047,6 +1059,7 @@ export default function DrivePage({ scope }) {
       },
 
       newFolder: () => setNewFolderOpen(true),
+      newNote: openNote,
       uploadFiles: () => fileInputRef.current?.click(),
       uploadFolder: () => folderInputRef.current?.click(),
       rename: () => {
@@ -1092,6 +1105,23 @@ export default function DrivePage({ scope }) {
       toast.error(err.message || 'Failed');
     } finally {
       setCreatingFolder(false);
+    }
+  };
+
+  // A note is an ordinary .md file, saved through the same presigned upload.
+  const saveNote = async ({ title, body }) => {
+    setSavingNote(true);
+    try {
+      const file = noteFile(title, body);
+      await uploadEntries({ scope, prefix, entries: [{ file, relativePath: file.name }] });
+      toast.success(`Saved “${file.name}”`);
+      refreshAll();
+      return true;
+    } catch (err) {
+      toast.error(`Note not saved: ${err.message || 'upload failed'}. Your draft is kept.`);
+      return false;
+    } finally {
+      setSavingNote(false);
     }
   };
 
@@ -1254,6 +1284,7 @@ export default function DrivePage({ scope }) {
               sort={sort}
               setSort={setSort}
               onNewFolder={() => setNewFolderOpen(true)}
+              onNewNote={openNote}
               onUploadFiles={onUploadFiles}
               onUploadFolder={onUploadFolder}
               onOpenPalette={() => setPaletteOpen(true)}
@@ -1371,6 +1402,8 @@ export default function DrivePage({ scope }) {
       />
 
       <NewFolderModal open={newFolderOpen} onClose={() => setNewFolderOpen(false)} onSubmit={submitNewFolder} busy={creatingFolder} />
+
+      <NoteEditor open={noteOpen} scope={scope} prefix={prefix} busy={savingNote} onSave={saveNote} onClose={() => setNoteOpen(false)} />
 
       <RenameDialog
         open={Boolean(renameTarget)}

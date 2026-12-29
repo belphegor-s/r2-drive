@@ -28,6 +28,7 @@ re-listing; see "Operation budget" below.
 npm run dev      # next dev --turbopack, port 3000
 npm run build    # must pass clean before shipping
 npm run lint
+npm test         # API + note helpers, in-memory R2, no credentials
 node scripts/generate-totp.mjs   # re-provision the 2FA secret
 ```
 
@@ -98,6 +99,35 @@ tolerate it going away.
 
 Folders are virtual. An empty one is materialised by a `.keep` marker object;
 `isFolderMarker` filters those from listings and object counts.
+
+Files uploaded through `/api/v1` are the exception: they are stored at the exact
+path the client asked for, with **no UUID**.
+
+## Public API (`/api/v1`)
+
+Token-authenticated uploads into the private bucket, for scripts. Code is in
+`lib/api/`; route files only map a method to a scope and a function.
+
+- `apiRoute()` in `lib/api/handler.js` does auth, rate limiting, scopes and JSON
+  errors. Never write a v1 route without it. `INTERNAL_API_KEY` is not accepted.
+- Paths are **rejected, never sanitised** (`lib/api/paths.js`). Do not reuse
+  `normalizePrefix` there: it rewrites input, which breaks prefix checks.
+- No-overwrite rests on a signed `If-None-Match: *`. R2 also enforces the signed
+  size and `x-amz-checksum-sha256`. Verified against the real bucket.
+- Tokens (hash only) and rate counters are JSON objects under `_system/` in the
+  private bucket, outside `private/`. Deleting them breaks every token.
+- Each call costs one Class A and one or more Class B operations.
+- `lib/api/openapi.js` feeds both `/api/v1/openapi.json` and `/docs/api`. Update it
+  with any behaviour change; a test compares it to the routes.
+- Copying an object (trash restore, rename, move) drops its stored SHA-256.
+- Never log error messages, headers or URLs from these routes.
+
+## Quick notes
+
+`NoteEditor` saves a `.md` file to the current folder of either scope through the
+normal `uploadEntries` path. Drafts live in localStorage per scope until saved.
+`Markdown.jsx` is loaded with `next/dynamic`; keep it out of the main bundle and
+do not add `rehype-raw`, which would let a note inject HTML.
 
 ## Things that will bite you
 

@@ -2,6 +2,9 @@ import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { NextResponse } from 'next/server';
 import { r2Client } from '@/lib/r2/client';
+import { requireAuth } from '@/lib/r2/guard';
+import { isInsideRoot } from '@/lib/r2/keys';
+import { resolveScope } from '@/lib/r2/scope';
 import { Resend } from 'resend';
 import { formatFileName } from '@/utils/formatFileName';
 
@@ -23,11 +26,18 @@ const formatDuration = (seconds) => {
 };
 
 export async function POST(req) {
+  const { error: authError } = await requireAuth(req);
+  if (authError) return authError;
+
   try {
     const { key, expiry, emails } = await req.json();
 
     if (!key || typeof expiry !== 'number') {
       return NextResponse.json({ message: 'Invalid request. Key and expiry required.' }, { status: 400 });
+    }
+
+    if (!isInsideRoot(key, resolveScope('private').rootPrefix)) {
+      return NextResponse.json({ message: 'Invalid key.' }, { status: 400 });
     }
 
     if (expiry < MIN_EXPIRY || expiry > MAX_EXPIRY) {

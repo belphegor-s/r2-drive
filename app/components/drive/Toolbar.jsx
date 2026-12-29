@@ -3,7 +3,7 @@
 import { motion } from 'framer-motion';
 import {
   FolderPlus, Upload, FolderUp, LayoutGrid, List, ArrowUpDown, Menu, Search,
-  RefreshCw, PanelRight,
+  RefreshCw, PanelRight, NotebookPen,
 } from 'lucide-react';
 import { MOD_LABEL } from '@/app/lib/shortcuts';
 
@@ -32,6 +32,7 @@ export default function Toolbar({
   sort,
   setSort,
   onNewFolder,
+  onNewNote,
   onUploadFiles,
   onUploadFolder,
   onOpenPalette,
@@ -57,6 +58,10 @@ export default function Toolbar({
 
       <motion.button {...tap} onClick={onNewFolder} disabled={disabled} className={`btn-neutral ${CTL} gap-2 px-3 py-0`} title="New folder (N)">
         <FolderPlus size={16} /> <span className="hidden sm:inline">New folder</span>
+      </motion.button>
+
+      <motion.button {...tap} onClick={onNewNote} disabled={disabled} className={`btn-neutral ${CTL} gap-2 px-3 py-0`} title="Quick note (Shift+N)" aria-label="Quick note">
+        <NotebookPen size={16} /> <span className="hidden sm:inline">Quick note</span>
       </motion.button>
 
       <motion.button

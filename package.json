@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "postinstall": "node scripts/copy-pdf-worker.mjs"
+    "postinstall": "node scripts/copy-pdf-worker.mjs",
+    "test": "node --test --import ./tests/register.mjs \"tests/*.test.mjs\""
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.802.0",
@@ -26,6 +27,8 @@
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
     "react-hot-toast": "^2.5.2",
+    "react-markdown": "^10.1.0",
+    "remark-gfm": "^4.0.1",
     "resend": "^4.5.1",
     "speakeasy": "^2.0.0"
   },

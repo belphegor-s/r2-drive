@@ -5,13 +5,14 @@ import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import { motion } from 'framer-motion';
-import { Globe, Lock, LogOut, Keyboard } from 'lucide-react';
+import { Globe, KeyRound, Lock, LogOut, Keyboard } from 'lucide-react';
 import Logo from '@/assets/logo/logo.svg';
 
 const Navbar = ({ onShowShortcuts }) => {
   const pathname = usePathname() || '';
   const isPrivate = pathname.startsWith('/upload/private');
   const isPublic = pathname.startsWith('/upload/public');
+  const isTokens = pathname.startsWith('/upload/tokens');
 
   return (
     <nav className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-3 py-2.5 sm:px-4">
@@ -20,7 +21,7 @@ const Navbar = ({ onShowShortcuts }) => {
         <span className="hidden sm:inline">R2 Drive</span>
       </h1>
 
-      {(isPublic || isPrivate) && (
+      {(isPublic || isPrivate || isTokens) && (
         <div className="relative flex items-center rounded-full border border-line bg-sunken p-1">
           {[
             { href: '/upload/private', icon: <Lock size={14} />, label: 'Private', active: isPrivate },
@@ -49,6 +50,15 @@ const Navbar = ({ onShowShortcuts }) => {
       )}
 
       <div className="flex items-center gap-2">
+        <Link
+          href="/upload/tokens"
+          className={`rounded-lg border border-line p-2 transition-colors hover:bg-hover hover:text-ink ${isTokens ? 'bg-active text-ink' : 'bg-raised text-ink-muted'}`}
+          title="API tokens"
+          aria-label="API tokens"
+          aria-current={isTokens ? 'page' : undefined}
+        >
+          <KeyRound size={15} />
+        </Link>
         {onShowShortcuts && (
           <button
             onClick={onShowShortcuts}
