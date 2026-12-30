@@ -9,6 +9,12 @@ function isEditingTarget(target) {
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
+// Enter and Space already mean "press this" on a focused control. Taking them
+// for the file under the cursor would leave every button dead to the keyboard.
+function isPressing(event) {
+  return (event.key === 'Enter' || event.key === ' ') && Boolean(event.target?.closest?.('button, a[href], summary'));
+}
+
 /**
  * Binds the shortcut catalogue to handlers.
  *
@@ -30,6 +36,7 @@ export default function useKeyboardShortcuts(handlers, { enabled = true, allowWh
     if (!enabled) return undefined;
 
     const onKeyDown = (event) => {
+      if (event.defaultPrevented || isPressing(event)) return;
       const editing = isEditingTarget(event.target);
 
       for (const shortcut of SHORTCUTS) {

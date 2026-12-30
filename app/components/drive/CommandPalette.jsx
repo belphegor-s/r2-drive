@@ -1,8 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Search, CornerDownLeft, Loader2 } from 'lucide-react';
+import { Search, Loader2 } from 'lucide-react';
+import Modal from '@/app/components/Modal';
 import { driveApi } from '@/app/lib/driveClient';
 import { FolderIcon, FileTypeIcon } from './fileIcons';
 import { formatCompactBytes } from '@/utils/formatFileSize';
@@ -48,7 +48,6 @@ export default function CommandPalette({ open, onClose, scope, commands = [], fo
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
   const [remote, setRemote] = useState({ loading: false, files: [] });
-  const inputRef = useRef(null);
   const listRef = useRef(null);
   const debouncedQuery = useDebounced(query.trim(), 220);
 
@@ -57,8 +56,6 @@ export default function CommandPalette({ open, onClose, scope, commands = [], fo
       setQuery('');
       setCursor(0);
       setRemote({ loading: false, files: [] });
-      // Focus after the entry animation starts so the caret does not jump.
-      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [open]);
 
@@ -159,107 +156,75 @@ export default function CommandPalette({ open, onClose, scope, commands = [], fo
     } else if (e.key === 'Enter') {
       e.preventDefault();
       run(flat[cursor]);
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      onClose();
     }
   };
 
+  const optionId = (i) => `palette-option-${i}`;
   let flatIndex = -1;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          // Less top offset on phones so the list survives the on-screen keyboard.
-          className="fixed inset-0 z-[70] flex items-start justify-center bg-black/60 px-3 pt-[5vh] backdrop-blur-[2px] sm:px-4 sm:pt-[12vh]"
-          onMouseDown={onClose}
-        >
-          <motion.div
-            initial={{ opacity: 0, y: -12, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.985 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="glass w-full max-w-xl overflow-hidden rounded-2xl"
-            onMouseDown={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Command palette"
-          >
-            <div className="flex items-center gap-3 border-b border-line px-4 py-3">
-              <Search size={16} className="shrink-0 text-ink-faint" />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => {
-                  setQuery(e.target.value);
-                  setCursor(0);
-                }}
-                onKeyDown={onKeyDown}
-                placeholder="Search files, folders and actions…"
-                className="w-full bg-transparent text-sm text-ink outline-none placeholder:text-ink-faint"
-                autoComplete="off"
-                spellCheck={false}
-              />
-              {remote.loading && <Loader2 size={14} className="shrink-0 animate-spin text-ink-faint" />}
-              <kbd className="kbd shrink-0">Esc</kbd>
-            </div>
+    // Pinned near the top on phones so the list survives the on-screen keyboard.
+    <Modal open={open} onClose={onClose} label="Command palette" maxWidth="max-w-xl" layer="z-[70]" className="mb-auto mt-[2vh] flex flex-col sm:mt-[10vh]">
+      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-line px-4">
+        <Search size={16} aria-hidden className="shrink-0 text-ink-faint" />
+        <input
+          autoFocus
+          role="combobox"
+          aria-label="Search files, folders and actions"
+          aria-expanded={flat.length > 0}
+          aria-controls="palette-list"
+          aria-activedescendant={flat.length ? optionId(cursor) : undefined}
+          aria-autocomplete="list"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setCursor(0);
+          }}
+          onKeyDown={onKeyDown}
+          placeholder="Search files, folders and actions…"
+          className="h-full w-full bg-transparent text-sm !outline-none placeholder:text-ink-faint"
+          autoComplete="off"
+          spellCheck={false}
+        />
+        {remote.loading && <Loader2 size={16} aria-label="Searching" className="shrink-0 animate-spin text-ink-faint" />}
+        <kbd aria-hidden className="kbd hidden shrink-0 sm:inline-flex">Esc</kbd>
+      </div>
 
-            <div ref={listRef} className="custom-scrollbar max-h-[52vh] overflow-y-auto py-2">
-              {flat.length === 0 ? (
-                <div className="px-4 py-10 text-center text-sm text-ink-faint">
-                  {query ? `No matches for “${query}”` : 'Start typing to search'}
+      <div ref={listRef} id="palette-list" role="listbox" aria-label="Results" className="custom-scrollbar max-h-[52vh] min-h-0 overflow-y-auto p-1.5">
+        {groups.map((group) => (
+          <div key={group.title} role="group" aria-label={group.title}>
+            <div aria-hidden className="px-2.5 pb-1 pt-2 text-xs font-medium text-ink-faint">{group.title}</div>
+            {group.items.map((item) => {
+              flatIndex += 1;
+              const idx = flatIndex;
+              return (
+                // Focus stays in the input; it points here with aria-activedescendant.
+                <div
+                  key={item.id}
+                  id={optionId(idx)}
+                  role="option"
+                  aria-selected={idx === cursor}
+                  data-index={idx}
+                  onMouseMove={() => setCursor(idx)}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => run(item)}
+                  className={`row gap-3 px-2.5 py-1.5 ${idx === cursor ? 'row-active' : ''}`}
+                >
+                  {item.icon}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-ink">{item.label}</span>
+                    {item.sub && <span className="block truncate text-xs text-ink-muted">{item.sub}</span>}
+                  </span>
+                  {item.shortcut && <kbd aria-hidden className="kbd hidden shrink-0 sm:inline-flex">{item.shortcut}</kbd>}
                 </div>
-              ) : (
-                groups.map((group) => (
-                  <div key={group.title} className="mb-1">
-                    <div className="px-4 pb-1 pt-2 text-[10px] font-medium uppercase tracking-wider text-ink-faint">
-                      {group.title}
-                    </div>
-                    {group.items.map((item) => {
-                      flatIndex += 1;
-                      const idx = flatIndex;
-                      const active = idx === cursor;
-                      return (
-                        <button
-                          key={item.id}
-                          data-index={idx}
-                          onMouseMove={() => setCursor(idx)}
-                          onClick={() => run(item)}
-                          className={`flex w-full items-center gap-3 px-4 py-2 text-left transition-colors ${
-                            active ? 'bg-accent/15' : 'hover:bg-hover'
-                          }`}
-                        >
-                          <span className="shrink-0 text-ink-muted">{item.icon}</span>
-                          <span className="min-w-0 flex-1">
-                            <span className="block truncate text-sm text-ink">{item.label}</span>
-                            {item.sub && (
-                              <span className="block truncate text-[11px] text-ink-faint">{item.sub}</span>
-                            )}
-                          </span>
-                          {item.shortcut && <kbd className="kbd shrink-0">{item.shortcut}</kbd>}
-                          {active && <CornerDownLeft size={13} className="shrink-0 text-ink-faint" />}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ))
-              )}
-            </div>
-
-            {/* Key hints mean nothing on touch. */}
-            <div className="hidden items-center gap-3 border-t border-line px-4 py-2 text-[11px] text-ink-faint sm:flex">
-              <span className="flex items-center gap-1"><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> navigate</span>
-              <span className="flex items-center gap-1"><kbd className="kbd">↵</kbd> run</span>
-              <span className="ml-auto flex items-center gap-1"><kbd className="kbd">{MOD_LABEL} K</kbd> toggle</span>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+              );
+            })}
+          </div>
+        ))}
+      </div>
+      <p role="status" className={flat.length === 0 ? 'px-4 pb-10 pt-6 text-center text-sm text-ink-muted' : 'sr-only'}>
+        {flat.length === 0 ? (remote.loading ? 'Searching…' : `No matches for “${query}”`) : `${flat.length} results`}
+      </p>
+    </Modal>
   );
 }

@@ -2,8 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { format } from 'date-fns';
-import { motion, AnimatePresence } from 'framer-motion';
-import { X, Download, Pencil, Star, Link as LinkIcon, Eye, Info } from 'lucide-react';
+import { AnimatePresence } from 'framer-motion';
+import * as m from 'framer-motion/m';
+import { X, Download, Pencil, Star, Link as LinkIcon, Eye } from 'lucide-react';
+import useDialog from '@/app/hooks/useDialog';
+import useMediaQuery from '@/app/hooks/useMediaQuery';
 import { driveApi } from '@/app/lib/driveClient';
 import { categoryOf } from '@/app/lib/fileTypes';
 import { formatFileSize } from '@/utils/formatFileSize';
@@ -12,26 +15,19 @@ import { FolderIcon, FileTypeIcon } from './fileIcons';
 function Field({ label, value, mono = false }) {
   if (value === null || value === undefined || value === '') return null;
   return (
-    <div className="flex gap-3 py-1.5 text-[12px]">
-      <span className="w-24 shrink-0 text-ink-faint">{label}</span>
-      <span className={`min-w-0 flex-1 break-words text-ink-muted ${mono ? 'font-mono text-[11px]' : ''}`}>
-        {value}
-      </span>
+    <div className="flex gap-3 py-2 text-xs">
+      <dt className="w-20 shrink-0 text-ink-faint">{label}</dt>
+      <dd className={`min-w-0 flex-1 select-text break-words text-ink ${mono ? 'font-mono' : ''}`}>{value}</dd>
     </div>
   );
 }
 
 function Header({ onClose }) {
   return (
-    <div className="flex items-center gap-2 border-b border-line px-4 py-3">
-      <Info size={14} className="text-accent" />
-      <h2 className="flex-1 text-sm font-semibold">Details</h2>
-      <button
-        onClick={onClose}
-        className="rounded-md p-1 text-ink-faint transition-colors hover:bg-hover hover:text-ink"
-        aria-label="Close details"
-      >
-        <X size={15} />
+    <div className="flex h-12 shrink-0 items-center justify-between border-b border-line pl-4 pr-1.5">
+      <h2 className="text-sm font-semibold">Details</h2>
+      <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Close details">
+        <X aria-hidden />
       </button>
     </div>
   );
@@ -45,10 +41,10 @@ function Body({
     return selectionCount > 1 ? (
       <div className="space-y-1 text-sm">
         <p className="font-medium text-ink">{selectionCount} items selected</p>
-        <p className="text-[12px] text-ink-faint">{formatFileSize(selectionBytes)} total</p>
+        <p className="text-sm text-ink-muted">{formatFileSize(selectionBytes)} total</p>
       </div>
     ) : (
-      <p className="pt-8 text-center text-[12px] text-ink-faint">Select an item to see its details.</p>
+      <p className="pt-8 text-center text-sm text-ink-muted">Select an item to see its details.</p>
     );
   }
 
@@ -57,7 +53,7 @@ function Body({
       <div className="mb-4 flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-line bg-sunken">
         {thumb ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumb} alt={target.item.name} className="h-full w-full object-contain" />
+          <img src={thumb} alt="" className="h-full w-full object-contain" />
         ) : target.kind === 'folder' ? (
           <FolderIcon size={44} />
         ) : (
@@ -66,36 +62,36 @@ function Body({
       </div>
 
       <h3 className="break-words text-sm font-semibold text-ink">{target.item.name}</h3>
-      <p className="mt-0.5 text-[11px] capitalize text-ink-faint">
+      <p className="mt-0.5 text-xs capitalize text-ink-muted">
         {target.kind === 'folder' ? 'Folder' : category}
       </p>
 
       <div className="mt-3 flex flex-wrap gap-1.5">
         {isFile && (
           <>
-            <button onClick={() => onPreview?.(target.item)} className="btn-neutral-small flex items-center gap-1.5">
-              <Eye size={12} /> Preview
+            <button type="button" onClick={() => onPreview?.(target.item)} className="btn btn-neutral btn-sm">
+              <Eye aria-hidden /> Preview
             </button>
-            <button onClick={() => onDownload?.(target.item)} className="btn-neutral-small flex items-center gap-1.5">
-              <Download size={12} /> Download
+            <button type="button" onClick={() => onDownload?.(target.item)} className="btn btn-neutral btn-sm">
+              <Download aria-hidden /> Download
             </button>
           </>
         )}
-        <button onClick={() => onRename?.(target)} className="btn-neutral-small flex items-center gap-1.5">
-          <Pencil size={12} /> Rename
+        <button type="button" onClick={() => onRename?.(target)} className="btn btn-neutral btn-sm">
+          <Pencil aria-hidden /> Rename
         </button>
-        <button onClick={() => onToggleStar?.(target)} className="btn-neutral-small flex items-center gap-1.5">
-          <Star size={12} className={isStarred ? 'fill-amber-300 text-amber-300' : ''} />
-          {isStarred ? 'Starred' : 'Star'}
+        <button type="button" onClick={() => onToggleStar?.(target)} className="btn btn-neutral btn-sm">
+          <Star aria-hidden className={isStarred ? 'fill-warn text-warn' : ''} />
+          {isStarred ? 'Remove star' : 'Star'}
         </button>
         {isFile && (meta?.url || target.item.url) && (
-          <button onClick={() => onCopyLink?.(meta?.url || target.item.url)} className="btn-neutral-small flex items-center gap-1.5">
-            <LinkIcon size={12} /> Copy link
+          <button type="button" onClick={() => onCopyLink?.(meta?.url || target.item.url)} className="btn btn-neutral btn-sm">
+            <LinkIcon aria-hidden /> Copy link
           </button>
         )}
       </div>
 
-      <div className="mt-4 divide-y divide-line border-t border-line pt-1">
+      <dl className="mt-4 divide-y divide-line border-t border-line">
         <Field
           label="Location"
           value={
@@ -120,7 +116,7 @@ function Body({
         {isFile && <Field label="ETag" value={meta?.etag} mono />}
         {isFile && <Field label="Storage" value={meta?.storageClass} />}
         {isFile && <Field label="Key" value={meta?.key || file.key} mono />}
-      </div>
+      </dl>
     </>
   );
 }
@@ -141,6 +137,10 @@ export default function DetailsPanel({
 }) {
   const [meta, setMeta] = useState(null);
   const [thumb, setThumb] = useState(null);
+
+  // A column beside the grid when there is room, otherwise a modal sheet.
+  const isWide = useMediaQuery('(min-width: 64rem)');
+  const sheetRef = useDialog(open && !isWide, onClose);
 
   const isFile = target?.kind === 'file';
   const file = isFile ? target.item : null;
@@ -180,14 +180,6 @@ export default function DetailsPanel({
     };
   }, [open, category, file?.key, file?.url, scope]);
 
-  // Escape closes the sheet on touch devices, where there is no toolbar toggle.
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
-
   const body = (
     <Body
       target={target}
@@ -207,63 +199,58 @@ export default function DetailsPanel({
     />
   );
 
-  return (
-    <>
-      {/* Desktop: a column beside the grid. */}
+  if (isWide) {
+    return (
       <AnimatePresence>
         {open && (
-          <motion.aside
+          <m.aside
+            aria-label="Details"
             initial={{ width: 0, opacity: 0 }}
             animate={{ width: 300, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-            className="hidden shrink-0 overflow-hidden border-l border-line bg-surface lg:block"
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="shrink-0 overflow-hidden border-l border-line bg-surface"
           >
             <div className="flex h-full w-[300px] flex-col">
               <Header onClose={onClose} />
               <div className="custom-scrollbar flex-1 overflow-y-auto p-4">{body}</div>
             </div>
-          </motion.aside>
+          </m.aside>
         )}
       </AnimatePresence>
+    );
+  }
 
-      {/* Touch / narrow: a bottom sheet. There is no room for a side column, and
-          the toolbar toggle is desktop-only — this is opened from the context menu. */}
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="fixed inset-0 z-[60] flex items-end bg-black/60 lg:hidden"
-            onMouseDown={onClose}
+  return (
+    <AnimatePresence>
+      {open && (
+        <m.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[60] flex items-end bg-black/65 lg:hidden"
+          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+        >
+          <m.div
+            ref={sheetRef}
+            tabIndex={-1}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Details"
+            initial={{ y: '100%' }}
+            animate={{ y: 0 }}
+            exit={{ y: '100%' }}
+            transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="overlay flex max-h-[82dvh] w-full flex-col rounded-t-2xl outline-none"
           >
-            <motion.div
-              initial={{ y: '100%' }}
-              animate={{ y: 0 }}
-              exit={{ y: '100%' }}
-              transition={{ type: 'spring', stiffness: 380, damping: 36 }}
-              className="glass flex max-h-[82vh] w-full flex-col rounded-t-2xl"
-              onMouseDown={(e) => e.stopPropagation()}
-              role="dialog"
-              aria-modal="true"
-              aria-label="Details"
-            >
-              <div className="flex justify-center pt-2">
-                <span className="h-1 w-10 rounded-full bg-line-strong" aria-hidden />
-              </div>
-              <Header onClose={onClose} />
-              <div
-                className="custom-scrollbar flex-1 overflow-y-auto p-4"
-                style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
-              >
-                {body}
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
+            <Header onClose={onClose} />
+            <div className="custom-scrollbar flex-1 overflow-y-auto overscroll-contain p-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+              {body}
+            </div>
+          </m.div>
+        </m.div>
+      )}
+    </AnimatePresence>
   );
 }

@@ -1,66 +1,67 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { useLayoutEffect, useState } from 'react';
+import { AnimatePresence } from 'framer-motion';
+import * as m from 'framer-motion/m';
+import useMenu from '@/app/hooks/useMenu';
+
+const EDGE = 8;
 
 export default function ContextMenu({ menu, items, onClose }) {
-  const ref = useRef(null);
-  const [pos, setPos] = useState({ x: 0, y: 0, ready: false });
+  const menuProps = useMenu(Boolean(menu), onClose);
+  const { ref } = menuProps;
+  const [pos, setPos] = useState({ left: EDGE, top: EDGE });
 
-  useEffect(() => {
-    if (!menu) { setPos({ x: 0, y: 0, ready: false }); return; }
-    // Defer to next frame to measure
-    requestAnimationFrame(() => {
-      const el = ref.current;
-      if (!el) return;
-      const rect = el.getBoundingClientRect();
-      const pad = 8;
-      const x = Math.min(menu.x, window.innerWidth - rect.width - pad);
-      const y = Math.min(menu.y, window.innerHeight - rect.height - pad);
-      setPos({ x: Math.max(pad, x), y: Math.max(pad, y), ready: true });
-    });
-  }, [menu]);
+  // Measured before paint, so the menu never flashes in the wrong place. The
+  // offset sizes ignore the entry animation's scale.
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!menu || !el) return;
+    const fit = (at, size, room) => Math.max(EDGE, Math.min(at, room - size - EDGE));
+    setPos({ left: fit(menu.x, el.offsetWidth, window.innerWidth), top: fit(menu.y, el.offsetHeight, window.innerHeight) });
+  }, [menu, ref]);
 
   return (
     <AnimatePresence>
       {menu && (
-        <motion.div
-          ref={ref}
-          initial={{ opacity: 0, scale: 0.95 }}
+        <m.div
+          {...menuProps}
+          aria-label="Actions"
+          initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
-          exit={{ opacity: 0, scale: 0.95 }}
+          exit={{ opacity: 0 }}
           transition={{ duration: 0.12 }}
-          style={{
-            position: 'fixed',
-            left: pos.x,
-            top: pos.y,
-            zIndex: 60,
-            visibility: pos.ready ? 'visible' : 'hidden',
-          }}
-          className="glass min-w-[216px] rounded-xl py-1"
+          style={pos}
+          className="menu overlay custom-scrollbar fixed z-[60] max-h-[calc(100dvh-1rem)] min-w-56 overflow-y-auto rounded-xl"
           onClick={(e) => e.stopPropagation()}
           onMouseDown={(e) => e.stopPropagation()}
           onContextMenu={(e) => e.preventDefault()}
         >
           {items.map((it, i) =>
             it.divider ? (
-              <div key={`d-${i}`} className="my-1 border-t border-line" />
+              <div key={`d-${i}`} role="separator" className="my-1 border-t border-line" />
             ) : (
               <button
                 key={it.label}
+                type="button"
+                role="menuitem"
+                tabIndex={-1}
                 disabled={it.disabled}
-                onClick={() => { it.onClick(); onClose(); }}
-                className={`flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm transition-colors ${
-                  it.danger ? 'text-red-400 hover:bg-red-500/10' : 'text-ink-muted hover:bg-hover hover:text-ink'
-                } ${it.disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+                onClick={() => {
+                  // Close first, so focus is back on the file before a dialog
+                  // records where to return it.
+                  onClose();
+                  setTimeout(it.onClick, 0);
+                }}
+                className={`row ${it.danger ? 'row-danger' : ''}`}
               >
-                {it.icon && <span className={it.danger ? '' : 'text-ink-faint'}>{it.icon}</span>}
+                {it.icon}
                 <span className="flex-1 truncate">{it.label}</span>
-                {it.shortcut && <kbd className="kbd shrink-0">{it.shortcut}</kbd>}
+                {it.shortcut && <kbd aria-hidden className="kbd hidden shrink-0 sm:inline-flex">{it.shortcut}</kbd>}
               </button>
             ),
           )}
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   );

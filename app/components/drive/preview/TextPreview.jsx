@@ -36,16 +36,16 @@ export default function TextPreview({ url, name }) {
   const lang = langForExt(name);
   const isMarkdown = /\.(md|markdown)$/i.test(name);
 
-  if (loading) return <div className="p-6 text-sm text-ink-faint">Loading…</div>;
-  if (error) return <div className="p-6 text-sm text-red-400">Failed to load: {error.message}</div>;
+  if (loading) return <div role="status" className="p-6 text-sm text-ink-muted">Loading…</div>;
+  if (error) return <div role="alert" className="p-6 text-sm text-danger">Failed to load: {error.message}</div>;
 
   return (
-    <div className="relative overflow-auto custom-scrollbar h-full">
+    <div className="custom-scrollbar relative h-full overflow-auto" tabIndex={0} role="region" aria-label={name}>
       {isMarkdown && (
         <button
           type="button"
           onClick={() => setShowSource((v) => !v)}
-          className="btn-neutral-small sticky left-full top-3 z-10 mr-3 float-right"
+          className="btn btn-neutral btn-sm sticky left-full top-3 z-10 mr-3 float-right"
         >
           {showSource ? 'Show formatted' : 'Show source'}
         </button>
@@ -66,7 +66,7 @@ export default function TextPreview({ url, name }) {
         )}
       </Highlight>
       )}
-      {truncated && <div className="p-3 text-xs text-amber-400 border-t border-line">File truncated at 2 MB.</div>}
+      {truncated && <div className="p-3 text-xs text-warn border-t border-line">File truncated at 2 MB.</div>}
     </div>
   );
 }

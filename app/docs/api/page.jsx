@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import Logo from '@/assets/logo/logo.svg';
 import CodeBlock from '@/app/components/docs/CodeBlock';
+import DocsContents from '@/app/components/docs/DocsContents';
 import { openapi } from '@/lib/api/openapi';
 import { ERRORS } from '@/lib/api/errors';
 import { API_BASE_URL, LIMITS } from '@/lib/api/config';
@@ -55,7 +56,11 @@ const SECTIONS = [
   ['errors', 'Errors'],
   ['limits', 'Limits'],
   ['restore', 'Restore a file'],
-];
+].map(([id, title]) => ({
+  id,
+  title,
+  children: id === 'endpoints' ? ENDPOINTS.map(({ op }) => ({ id: op.operationId, title: op.summary })) : undefined,
+}));
 
 // Descriptions use `backticks` for code, as OpenAPI viewers expect.
 function Rich({ children }) {
@@ -103,7 +108,7 @@ function Endpoint({ endpoint }) {
       <header className="space-y-2">
         <h3 className="text-lg font-semibold">{op.summary}</h3>
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">
-          <span className="font-semibold text-accent">{method}</span>
+          <span className="font-semibold text-accent-ink">{method}</span>
           <span className="break-all">{url}</span>
           <span className="font-sans text-xs text-ink-muted">{op['x-scope'] ? `Needs the ${op['x-scope']} scope` : 'Any valid token'}</span>
         </p>
@@ -148,7 +153,7 @@ function Section({ id, title, children }) {
 
 function Table({ head, rows }) {
   return (
-    <div className="custom-scrollbar overflow-x-auto rounded-xl border border-line">
+    <div tabIndex={0} role="region" aria-label={`${head[0]} table`} className="custom-scrollbar overflow-x-auto rounded-xl border border-line">
       <table className="w-full text-left text-sm">
         <thead className="border-b border-line bg-surface text-xs text-ink-muted">
           <tr>{head.map((h) => <th key={h} scope="col" className="px-4 py-2.5 font-medium">{h}</th>)}</tr>
@@ -161,44 +166,25 @@ function Table({ head, rows }) {
   );
 }
 
-function Contents() {
-  return (
-    <ul className="space-y-1 text-sm">
-      {SECTIONS.map(([id, title]) => (
-        <li key={id}>
-          <a href={`#${id}`} className="block rounded-md px-2 py-1.5 text-ink-muted transition-colors hover:bg-hover hover:text-ink">{title}</a>
-          {id === 'endpoints' && (
-            <ul className="ml-3 border-l border-line pl-2">
-              {ENDPOINTS.map(({ op }) => (
-                <li key={op.operationId}><a href={`#${op.operationId}`} className="block rounded-md px-2 py-1 text-[13px] text-ink-muted transition-colors hover:bg-hover hover:text-ink">{op.summary}</a></li>
-              ))}
-            </ul>
-          )}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 export default function ApiDocsPage() {
   return (
     <div data-smooth-scroll className="min-h-screen bg-canvas">
       <header className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-surface px-3 py-2.5 sm:px-4">
-        <Link href="/" className="flex items-center gap-2 text-base font-semibold">
+        <Link href="/" className="flex items-center gap-2 rounded-md text-lg font-semibold">
           <Image src={Logo} alt="" width={28} height={28} priority /> R2 Drive
         </Link>
-        <nav className="flex items-center gap-2 text-sm">
-          <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer" className="btn-neutral flex items-center gap-1.5 !px-3 !py-1.5">
-            OpenAPI <ExternalLink size={13} aria-hidden="true" className="text-ink-muted" />
+        <nav aria-label="API" className="flex items-center gap-2">
+          <a href="/api/v1/openapi.json" target="_blank" rel="noopener noreferrer" className="btn btn-neutral">
+            OpenAPI <ExternalLink aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </a>
-          <Link href="/upload/tokens" className="btn-neutral !px-3 !py-1.5">Tokens</Link>
+          <Link href="/upload/tokens" className="btn btn-neutral">Tokens</Link>
         </nav>
       </header>
 
       <div className="mx-auto flex max-w-6xl gap-10 px-4 py-8 sm:py-12">
-        <aside className="custom-scrollbar sticky top-20 hidden max-h-[calc(100vh-6rem)] w-56 shrink-0 self-start overflow-y-auto lg:block">
-          <nav aria-label="Contents"><Contents /></nav>
+        <aside data-contents-scroll className="custom-scrollbar sticky top-20 -m-1 hidden max-h-[calc(100dvh-6rem)] w-60 shrink-0 self-start overflow-y-auto p-1 lg:block">
+          <DocsContents sections={SECTIONS} />
         </aside>
 
         <main className="min-w-0 flex-1 space-y-14 leading-relaxed">
@@ -208,13 +194,13 @@ export default function ApiDocsPage() {
             <p className="text-sm text-ink-muted">Base URL: <code className="break-all text-ink">{API_BASE_URL}</code></p>
             <details className="rounded-xl border border-line bg-surface p-3 lg:hidden">
               <summary className="cursor-pointer text-sm font-medium">Contents</summary>
-              <nav aria-label="Contents" className="mt-2"><Contents /></nav>
+              <div className="mt-2"><DocsContents sections={SECTIONS} /></div>
             </details>
           </div>
 
           <Section id="quick-start" title="Quick start">
             <p className="text-ink-muted">
-              First, <Link href="/upload/tokens" className="text-accent hover:underline">create a token</Link> with the upload scope and the folder <Rich>{'`backups/picloud/`'}</Rich>. You need bash, curl, jq and openssl.
+              First, <Link href="/upload/tokens" className="text-accent-ink underline underline-offset-2">create a token</Link> with the upload scope and the folder <Rich>{'`backups/picloud/`'}</Rich>. You need bash, curl, jq and openssl.
             </p>
             <CodeBlock title="Terminal" code={QUICK_START} />
             <p className="text-ink-muted">The file is now in your private drive, under <Rich>{'`backups/picloud`'}</Rich>.</p>
@@ -254,7 +240,7 @@ export default function ApiDocsPage() {
 
           <Section id="script" title="Upload script">
             <p className="text-ink-muted">
-              This script hashes, requests, uploads and completes, and retries when the network fails. <a href="/r2-upload.sh" className="text-accent hover:underline">Download r2-upload.sh</a>.
+              This script hashes, requests, uploads and completes, and retries when the network fails. <a href="/r2-upload.sh" className="text-accent-ink underline underline-offset-2">Download r2-upload.sh</a>.
             </p>
             <CodeBlock title="r2-upload.sh" code={script} tall />
           </Section>

@@ -150,9 +150,11 @@ highlight half the page. The selection is started by the default action of the
 cancels only that one. Every grid tile and list row must keep that `onMouseDown`.
 Cancelling the first mousedown instead would break HTML5 drag.
 
-**framer-motion swallows `onDragStart`.** `motion.div` claims that prop for its
-own gesture system and never forwards it to the DOM. HTML5 drag sources must use
-`onDragStartCapture` instead — see `FileGrid.jsx` / `FileList.jsx`.
+**Use `m.*`, never `motion.*`.** Everything under `/upload` sits in
+`MotionProvider` (`LazyMotion strict`), where `motion.div` throws. Import
+`* as m from 'framer-motion/m'`. Only `domAnimation` is loaded, so `layout` and
+`layoutId` do nothing. Grid tiles and rows are plain elements, which is also why
+their HTML5 `onDragStart` works; a motion element would swallow it.
 
 **CSS layer order.** Component classes in `app/globals.css` live inside
 `@layer components` on purpose. Unlayered CSS beats every layer, so an unlayered
@@ -246,13 +248,16 @@ plain window resize will not reveal mobile bugs.
 
 - **Nothing may scroll horizontally.** Assert `documentElement.scrollWidth ===
   clientWidth`. The selection bar in particular must never gain `overflow-x`;
-  when actions do not fit, they fold into its `⋯` menu (below `xl`) instead.
+  when actions do not fit, they fold into its `⋯` menu instead. It lives inside
+  `<main>` and sizes itself with a container query, so it never covers the sidebar.
 - **Z-order:** selection bar 40 · upload toasts 50 · mobile sidebar drawer 55 ·
   preview 60 / details sheet 60 · trash 65 · palette and shortcuts 70. The
   drawer must outrank the bar, or it paints underneath.
 - **Details panel** is a side column at `lg+` and a bottom sheet below it, from
   one shared body. On touch it is opened from the context menu or the palette —
   the toolbar toggle is desktop-only.
+- **Sidebar** mounts only when visible, because each mount costs a LIST. `B` hides
+  the column on desktop (remembered) and opens the drawer on a phone.
 - **Command palette** must stay reachable without a keyboard; the toolbar button
   is its only entry point on touch, and it is also how the shortcuts sheet is
   reached there.
@@ -300,6 +305,15 @@ zone read, so `usage.source` is `"s3"` today:
 - All client→server calls go through `app/lib/driveClient.js`.
 - Colours come from the `@theme` tokens in `globals.css` (`bg-surface`,
   `text-ink-muted`, `border-line`, `bg-accent`, …). Do not add raw hex.
+- **Controls share one size scale** (`--control`, `--control-sm` in `globals.css`;
+  both grow on touch). Buttons are `btn` + `btn-primary|neutral|ghost|danger`, with
+  optional `btn-sm` / `btn-icon`. Never set a height, padding or icon size on one.
+  Toggles are styled by `aria-pressed`, current links by `aria-current`.
+- White text goes only on `accent-fill` / `danger-fill`; blue text is `accent-ink`.
+  `accent` itself is for lines and rings and fails contrast behind text.
+- Dialogs go through `Modal` (or `useDialog`) and menus through `useMenu`. They own
+  focus trap, focus return, Escape and arrow keys. Load new dialogs with `lazyDialog`.
+- The file listing is one Tab stop; arrow keys move real focus between items.
 - The app is dark-only. Tokens make a light theme feasible later, but components
   are not yet audited for it.
 - Destructive actions default to reversible: delete means trash, with an Undo

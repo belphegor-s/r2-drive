@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { formatDistanceToNow } from 'date-fns';
-import { motion, AnimatePresence } from 'framer-motion';
 import toast from 'react-hot-toast';
-import { X, Trash2, RotateCcw, Loader2, AlertTriangle } from 'lucide-react';
+import { X, Trash2, RotateCcw, Loader2 } from 'lucide-react';
+import Modal from '@/app/components/Modal';
 import { driveApi } from '@/app/lib/driveClient';
 import { formatCompactBytes } from '@/utils/formatFileSize';
 import { FolderIcon, FileTypeIcon } from './fileIcons';
@@ -12,7 +12,8 @@ import { FolderIcon, FileTypeIcon } from './fileIcons';
 export default function TrashDialog({ open, scope, onClose, onChanged }) {
   const [state, setState] = useState({ loading: true, entries: [], bytes: 0, retentionDays: null });
   const [busyToken, setBusyToken] = useState(null);
-  const [confirmEmpty, setConfirmEmpty] = useState(false);
+  // 'all' or an entry token: whatever is one click from permanent deletion.
+  const [confirming, setConfirming] = useState(null);
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true }));
@@ -27,17 +28,10 @@ export default function TrashDialog({ open, scope, onClose, onChanged }) {
 
   useEffect(() => {
     if (open) {
-      setConfirmEmpty(false);
+      setConfirming(null);
       load();
     }
   }, [open, load]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
 
   const restore = async (entry) => {
     setBusyToken(entry.token);
@@ -72,7 +66,7 @@ export default function TrashDialog({ open, scope, onClose, onChanged }) {
     try {
       await driveApi.trash.empty(scope);
       toast.success('Trash emptied');
-      setConfirmEmpty(false);
+      setConfirming(null);
       await load();
       onChanged?.();
     } catch (err) {
@@ -83,131 +77,87 @@ export default function TrashDialog({ open, scope, onClose, onChanged }) {
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
-          className="fixed inset-0 z-[65] flex items-center justify-center bg-black/65 p-4 backdrop-blur-[2px]"
-          onMouseDown={onClose}
-        >
-          <motion.div
-            initial={{ opacity: 0, scale: 0.97, y: 8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.98 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="glass flex max-h-[80vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl"
-            onMouseDown={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Trash"
-          >
-            <div className="flex items-center gap-2 border-b border-line px-5 py-3.5">
-              <Trash2 size={16} className="text-ink-muted" />
-              <h2 className="text-sm font-semibold">Trash</h2>
-              {state.bytes > 0 && (
-                <span className="rounded-full bg-raised px-2 py-0.5 text-[11px] text-ink-faint">
-                  {formatCompactBytes(state.bytes)}
-                </span>
-              )}
-              <div className="flex-1" />
-              {state.entries.length > 0 && (
-                confirmEmpty ? (
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-ink-muted">Delete everything?</span>
-                    <button onClick={emptyAll} disabled={busyToken} className="btn-danger-variant-small">
-                      Yes, empty
-                    </button>
-                    <button onClick={() => setConfirmEmpty(false)} className="btn-neutral-small">
-                      Cancel
-                    </button>
-                  </div>
-                ) : (
-                  <button onClick={() => setConfirmEmpty(true)} className="btn-neutral-small">
-                    Empty trash
-                  </button>
-                )
-              )}
-              <button
-                onClick={onClose}
-                className="rounded-md p-1.5 text-ink-faint transition-colors hover:bg-hover hover:text-ink"
-                aria-label="Close"
-              >
-                <X size={16} />
-              </button>
-            </div>
+    <Modal open={open} onClose={onClose} label="Trash" maxWidth="max-w-2xl" layer="z-[65]" className="flex flex-col">
+      <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-line py-2.5 pl-5 pr-3">
+        <h2 className="font-semibold">Trash</h2>
+        {state.bytes > 0 && <span className="text-sm text-ink-muted">{formatCompactBytes(state.bytes)}</span>}
+        <div className="ml-auto flex items-center gap-2">
+          {state.entries.length > 0 && (
+            confirming === 'all' ? (
+              <>
+                <button type="button" onClick={() => setConfirming(null)} className="btn btn-neutral btn-sm">Cancel</button>
+                <button type="button" onClick={emptyAll} disabled={Boolean(busyToken)} className="btn btn-danger btn-sm">Delete everything</button>
+              </>
+            ) : (
+              <button type="button" onClick={() => setConfirming('all')} className="btn btn-neutral btn-sm">Empty trash</button>
+            )
+          )}
+          <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Close">
+            <X aria-hidden />
+          </button>
+        </div>
+      </div>
 
-            <div className="custom-scrollbar flex-1 overflow-y-auto">
-              {state.loading ? (
-                <div className="space-y-2 p-4">
-                  {[0, 1, 2].map((i) => (
-                    <div key={i} className="skeleton h-12 rounded-lg" />
-                  ))}
-                </div>
-              ) : state.entries.length === 0 ? (
-                <div className="px-6 py-16 text-center">
-                  <p className="text-sm text-ink-muted">Trash is empty</p>
-                  <p className="mt-1 text-[12px] text-ink-faint">
-                    Deleted files land here instead of disappearing.
-                  </p>
-                </div>
-              ) : (
-                <ul className="divide-y divide-line">
-                  {state.entries.map((entry) => {
-                    const busy = busyToken === entry.token;
-                    return (
-                      <li key={entry.token} className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-hover/50">
-                        <span className="shrink-0">
-                          {entry.kind === 'folder' ? <FolderIcon size={18} /> : <FileTypeIcon name={entry.name} size={18} />}
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-sm text-ink">{entry.name}</p>
-                          <p className="truncate text-[11px] text-ink-faint">
-                            {entry.originalFolder ? `from ${entry.originalFolder}` : 'from drive root'}
-                            {' · '}
-                            {entry.deletedAt ? `${formatDistanceToNow(new Date(entry.deletedAt))} ago` : 'unknown'}
-                            {' · '}
-                            {formatCompactBytes(entry.size)}
-                            {entry.objects > 1 ? ` · ${entry.objects} files` : ''}
-                          </p>
-                        </div>
-                        <button
-                          onClick={() => restore(entry)}
-                          disabled={busy}
-                          className="btn-neutral-small flex shrink-0 items-center gap-1.5 disabled:opacity-50"
-                          title="Restore to original location"
-                        >
-                          {busy ? <Loader2 size={12} className="animate-spin" /> : <RotateCcw size={12} />}
+      <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto">
+        {state.loading ? (
+          <div role="status" className="space-y-2 p-4">
+            <span className="sr-only">Loading trash</span>
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="skeleton h-12 rounded-lg" />
+            ))}
+          </div>
+        ) : state.entries.length === 0 ? (
+          <div className="px-6 py-16 text-center text-sm">
+            <p className="font-medium">Trash is empty</p>
+            <p className="mt-1 text-ink-muted">Files you delete are kept here until you empty it.</p>
+          </div>
+        ) : (
+          <ul className="divide-y divide-line">
+            {state.entries.map((entry) => {
+              const busy = busyToken === entry.token;
+              return (
+                <li key={entry.token} className="flex flex-wrap items-center gap-3 py-3 pl-5 pr-3">
+                  {entry.kind === 'folder' ? <FolderIcon size={18} /> : <FileTypeIcon name={entry.name} size={18} />}
+                  <div className="min-w-40 flex-1">
+                    <p className="truncate text-sm" title={entry.name}>{entry.name}</p>
+                    <p className="truncate text-xs text-ink-muted">
+                      {entry.originalFolder ? `from ${entry.originalFolder}` : 'from drive root'}
+                      {' · '}
+                      {entry.deletedAt ? `${formatDistanceToNow(new Date(entry.deletedAt))} ago` : 'unknown'}
+                      {' · '}
+                      {formatCompactBytes(entry.size)}
+                      {entry.objects > 1 ? ` · ${entry.objects} files` : ''}
+                    </p>
+                  </div>
+                  <div className="ml-auto flex gap-2">
+                    {confirming === entry.token ? (
+                      <>
+                        <button type="button" onClick={() => setConfirming(null)} disabled={busy} className="btn btn-neutral btn-sm">Cancel</button>
+                        <button type="button" onClick={() => purge(entry)} disabled={busy} className="btn btn-danger btn-sm">Delete forever</button>
+                      </>
+                    ) : (
+                      <>
+                        <button type="button" onClick={() => restore(entry)} disabled={busy} className="btn btn-neutral btn-sm" aria-label={`Restore ${entry.name}`}>
+                          {busy ? <Loader2 aria-hidden className="animate-spin" /> : <RotateCcw aria-hidden />}
                           Restore
                         </button>
-                        <button
-                          onClick={() => purge(entry)}
-                          disabled={busy}
-                          className="shrink-0 rounded-md p-1.5 text-ink-faint transition-colors hover:bg-red-500/10 hover:text-red-400 disabled:opacity-50"
-                          title="Delete permanently"
-                          aria-label="Delete permanently"
-                        >
-                          <Trash2 size={14} />
+                        <button type="button" onClick={() => setConfirming(entry.token)} disabled={busy} className="btn btn-ghost btn-icon btn-sm" title="Delete permanently" aria-label={`Delete ${entry.name} permanently`}>
+                          <Trash2 aria-hidden />
                         </button>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
+                      </>
+                    )}
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
 
-            <div className="flex items-center gap-2 border-t border-line px-5 py-2.5 text-[11px] text-ink-faint">
-              <AlertTriangle size={11} className="shrink-0 text-amber-400/80" />
-              <span>
-                Items in the trash still occupy R2 storage
-                {state.retentionDays ? ` and are purged automatically after ${state.retentionDays} days.` : '. Empty it to reclaim quota.'}
-              </span>
-            </div>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+      <p className="shrink-0 border-t border-line px-5 py-3 text-xs text-ink-muted">
+        Items in the trash still use R2 storage
+        {state.retentionDays ? ` and are deleted for good after ${state.retentionDays} days.` : '. Empty it to free up space.'}
+      </p>
+    </Modal>
   );
 }

@@ -57,26 +57,26 @@ function CreateForm({ onCreated, onCancel }) {
   const toggle = (id) => setScopes((prev) => (prev.includes(id) ? prev.filter((s) => s !== id) : [...prev, id]));
 
   return (
-    <form onSubmit={submit} className="custom-scrollbar max-h-[85vh] space-y-5 overflow-y-auto p-5 sm:p-6">
+    <form onSubmit={submit} className="space-y-5 p-5 sm:p-6">
       <h2 className="text-lg font-semibold">Create token</h2>
 
       <label className="block text-sm">
-        <span className="mb-1.5 block font-medium">Name</span>
+        <span className="field-label">Name</span>
         <input className="custom-input" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoFocus placeholder="picloud backup" autoComplete="off" />
       </label>
 
       <label className="block text-sm">
-        <span className="mb-1.5 block font-medium">Folder</span>
+        <span className="field-label">Folder</span>
         <input className="custom-input font-mono" value={prefix} onChange={(e) => setPrefix(e.target.value)} required placeholder="backups/picloud/" autoComplete="off" autoCapitalize="none" spellCheck={false} />
         <span className="mt-1.5 block text-xs text-ink-muted">The token only works inside this folder of your private drive.</span>
       </label>
 
       <fieldset className="text-sm">
-        <legend className="mb-1.5 font-medium">Scopes</legend>
+        <legend className="field-label">Scopes</legend>
         <div className="grid gap-2 sm:grid-cols-2">
           {SCOPES.map((s) => (
             <label key={s.id} className={`flex cursor-pointer gap-2.5 rounded-lg border p-3 transition-colors ${scopes.includes(s.id) ? 'border-accent bg-accent/10' : 'border-line bg-raised hover:bg-hover'}`}>
-              <input type="checkbox" className="mt-0.5 h-4 w-4 accent-accent" checked={scopes.includes(s.id)} onChange={() => toggle(s.id)} />
+              <input type="checkbox" className="mt-0.5 size-4 shrink-0 accent-accent-fill" checked={scopes.includes(s.id)} onChange={() => toggle(s.id)} />
               <span>
                 <span className="block font-medium">{s.label}</span>
                 <span className="block text-xs text-ink-muted">{s.hint}</span>
@@ -87,7 +87,7 @@ function CreateForm({ onCreated, onCancel }) {
       </fieldset>
 
       <label className="block text-sm">
-        <span className="mb-1.5 block font-medium">Expires</span>
+        <span className="field-label">Expires</span>
         <select className="custom-input" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
           {EXPIRY.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
         </select>
@@ -96,8 +96,8 @@ function CreateForm({ onCreated, onCancel }) {
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 
       <div className="flex justify-end gap-2">
-        <button type="button" className="btn-neutral" onClick={onCancel} disabled={busy}>Cancel</button>
-        <button type="submit" className="btn-primary !w-auto" disabled={busy || scopes.length === 0}>{busy ? 'Creating…' : 'Create token'}</button>
+        <button type="button" className="btn btn-neutral" onClick={onCancel} disabled={busy}>Cancel</button>
+        <button type="submit" className="btn btn-primary" disabled={busy || scopes.length === 0}>{busy ? 'Creating…' : 'Create token'}</button>
       </div>
     </form>
   );
@@ -108,13 +108,13 @@ function NewToken({ secret, token, onDone }) {
     <div className="space-y-4 p-5 sm:p-6">
       <h2 className="text-lg font-semibold">Copy your token</h2>
       <p className="flex items-start gap-2 text-sm text-ink-muted">
-        <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" />
+        <TriangleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-warn" />
         This is the only time “{token.name}” is shown. If you lose it, revoke it and create another.
       </p>
       <code className="block break-all rounded-lg border border-line bg-sunken p-3 text-sm">{secret}</code>
       <div className="flex justify-end gap-2">
-        <CopyButton text={secret} label="Copy token" className="!px-4 !text-sm" />
-        <button type="button" className="btn-primary !w-auto" onClick={onDone}>Done</button>
+        <CopyButton text={secret} label="Copy token" className="" />
+        <button type="button" className="btn btn-primary" onClick={onDone}>Done</button>
       </div>
     </div>
   );
@@ -122,7 +122,7 @@ function NewToken({ secret, token, onDone }) {
 
 function TokenRow({ token, onRevoke }) {
   return (
-    <li className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${token.status === 'active' ? '' : 'opacity-70'}`}>
+    <li className={`flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between ${token.status === 'active' ? '' : 'bg-canvas/40'}`}>
       <div className="min-w-0 space-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2.5">
           <span className="break-words font-medium">{token.name}</span>
@@ -138,7 +138,7 @@ function TokenRow({ token, onRevoke }) {
         </p>
       </div>
       {token.status === 'active' && (
-        <button type="button" className="btn-neutral self-start sm:self-auto" onClick={() => onRevoke(token)}>Revoke</button>
+        <button type="button" className="btn btn-neutral self-start sm:self-auto" aria-label={`Revoke ${token.name}`} onClick={() => onRevoke(token)}>Revoke</button>
       )}
     </li>
   );
@@ -180,33 +180,34 @@ export default function TokensPage() {
   };
 
   return (
-    <div className="min-h-screen bg-canvas">
+    <div className="min-h-dvh bg-canvas">
       <Navbar />
-      <main className="mx-auto max-w-3xl px-4 py-8">
+      <main id="main" tabIndex={-1} className="mx-auto outline-none max-w-3xl px-4 py-8">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold">API tokens</h1>
             <p className="mt-1 text-sm text-ink-muted">Let scripts reach one folder of your private drive.</p>
           </div>
           <div className="flex gap-2">
-            <Link href="/docs/api" className="btn-neutral flex items-center gap-1.5"><BookOpen size={15} /> Docs</Link>
-            <button type="button" className="btn-primary !w-auto items-center gap-1.5" onClick={() => setCreating(true)}><Plus size={15} /> Create token</button>
+            <Link href="/docs/api" className="btn btn-neutral"><BookOpen aria-hidden /> Docs</Link>
+            <button type="button" className="btn btn-primary" onClick={() => setCreating(true)}><Plus aria-hidden /> Create token</button>
           </div>
         </div>
 
         {loadError ? (
-          <div className="panel p-6 text-sm">
+          <div role="alert" className="panel p-6 text-sm">
             <p>Tokens could not be loaded: {loadError}</p>
-            <button type="button" className="btn-neutral mt-3" onClick={load}>Try again</button>
+            <button type="button" className="btn btn-neutral mt-3" onClick={load}>Try again</button>
           </div>
         ) : tokens === null ? (
-          <div className="panel space-y-3 p-4" aria-label="Loading tokens">
+          <div role="status" className="panel space-y-3 p-4">
+            <span className="sr-only">Loading tokens</span>
             <div className="skeleton h-5 w-40 rounded" />
             <div className="skeleton h-4 w-64 max-w-full rounded" />
           </div>
         ) : tokens.length === 0 ? (
           <div className="panel flex flex-col items-center gap-2 px-6 py-12 text-center">
-            <KeyRound size={22} className="text-ink-faint" />
+            <KeyRound size={24} aria-hidden className="text-ink-faint" />
             <p className="font-medium">No tokens yet</p>
             <p className="max-w-sm text-sm text-ink-muted">Create one for each device, so you can revoke it without affecting the others.</p>
           </div>
@@ -217,7 +218,7 @@ export default function TokensPage() {
         )}
       </main>
 
-      <Modal open={creating} onClose={() => setCreating(false)} maxWidth="max-w-lg" closeOnBackdrop={false}>
+      <Modal open={creating} onClose={() => setCreating(false)} label="Create token" maxWidth="max-w-lg" closeOnBackdrop={false}>
         <CreateForm
           onCancel={() => setCreating(false)}
           onCreated={(result) => {
@@ -229,7 +230,7 @@ export default function TokensPage() {
       </Modal>
 
       {/* No onClose: the token is unrecoverable, so only "Done" dismisses it. */}
-      <Modal open={Boolean(created)} maxWidth="max-w-lg" closeOnBackdrop={false}>
+      <Modal open={Boolean(created)} label="Copy your token" maxWidth="max-w-lg" closeOnBackdrop={false}>
         {created && <NewToken secret={created.secret} token={created.token} onDone={() => setCreated(null)} />}
       </Modal>
 

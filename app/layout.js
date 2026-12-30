@@ -1,6 +1,5 @@
 import { Inter } from 'next/font/google';
 import './globals.css';
-import AuthProvider from './components/AuthProvider';
 import { Toaster } from 'react-hot-toast';
 import { Analytics } from '@vercel/analytics/next';
 
@@ -39,8 +38,20 @@ export default function RootLayout({ children }) {
     <html lang="en">
       <body className={inter.className}>
         <Analytics />
-        <AuthProvider>{children}</AuthProvider>
-        <Toaster position="bottom-center" />
+        {children}
+        {/* Above the selection bar. Colours come from the theme; the default is white. */}
+        <Toaster
+          position="bottom-center"
+          containerStyle={{ bottom: 88 }}
+          toastOptions={{
+            style: {
+              background: 'var(--color-raised)',
+              border: '1px solid var(--color-line-strong)',
+              color: 'var(--color-ink)',
+              fontSize: 14,
+            },
+          }}
+        />
       </body>
     </html>
   );

@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
 import {
   X, ChevronLeft, ChevronRight, Download, ExternalLink, ZoomIn, ZoomOut,
   RotateCw, Maximize2, Link as LinkIcon, Globe, Star, Loader2,
@@ -11,22 +10,14 @@ import { categoryOf } from '@/app/lib/fileTypes';
 import { formatFileSize } from '@/utils/formatFileSize';
 import { FileTypeIcon } from './fileIcons';
 import TextPreview from './preview/TextPreview';
+import useDialog from '@/app/hooks/useDialog';
 
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 8;
 
-function IconButton({ title, onClick, disabled, active, children, className = '' }) {
+function IconButton({ title, onClick, disabled, children }) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      disabled={disabled}
-      title={title}
-      aria-label={title}
-      className={`rounded-lg p-2 transition-colors disabled:opacity-30 ${
-        active ? 'bg-accent text-white' : 'bg-raised text-ink hover:bg-hover'
-      } ${className}`}
-    >
+    <button type="button" onClick={onClick} disabled={disabled} title={title} aria-label={title} className="btn btn-neutral btn-icon">
       {children}
     </button>
   );
@@ -55,6 +46,8 @@ export default function PreviewModal({
   const [rotation, setRotation] = useState(0);
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const dragState = useRef(null);
+  const stageRef = useRef(null);
+  const dialogRef = useDialog(true, onClose);
 
   // Presigned URLs are short-lived but stable within a session; caching avoids
   // re-signing every time the user flips back and forth.
@@ -128,9 +121,10 @@ export default function PreviewModal({
 
   useEffect(() => {
     const onKey = (e) => {
-      if (e.target?.tagName === 'INPUT' || e.target?.tagName === 'TEXTAREA') return;
+      // The player uses the arrow keys to seek.
+      if (['INPUT', 'TEXTAREA', 'VIDEO', 'AUDIO'].includes(e.target?.tagName)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       switch (e.key) {
-        case 'Escape': onClose(); break;
         case 'ArrowRight': next(); break;
         case 'ArrowLeft': prev(); break;
         case '+': case '=': if (isImage) { e.preventDefault(); zoomBy(1.25); } break;
@@ -143,13 +137,24 @@ export default function PreviewModal({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [onClose, next, prev, isImage, zoomBy, resetView, file, onDownload]);
+  }, [next, prev, isImage, zoomBy, resetView, file, onDownload]);
 
-  const onWheel = (e) => {
-    if (!isImage) return;
-    e.preventDefault();
-    zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
-  };
+  // React attaches wheel listeners as passive, where preventDefault is ignored.
+  useEffect(() => {
+    const stage = stageRef.current;
+    if (!stage || !isImage) return undefined;
+    const onWheel = (e) => {
+      e.preventDefault();
+      zoomBy(e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    };
+    stage.addEventListener('wheel', onWheel, { passive: false });
+    return () => stage.removeEventListener('wheel', onWheel);
+  }, [isImage, zoomBy]);
+
+  // Keep the open file in view in the filmstrip.
+  useEffect(() => {
+    dialogRef.current?.querySelector('[data-film-current]')?.scrollIntoView({ block: 'nearest', inline: 'center' });
+  }, [index, dialogRef]);
 
   const onPointerDown = (e) => {
     if (!isImage || zoom <= 1) return;
@@ -179,71 +184,69 @@ export default function PreviewModal({
   const starActive = typeof isStarred === 'function' ? isStarred(file) : Boolean(isStarred);
 
   return (
-    <AnimatePresence>
-      <motion.div
-        key="preview"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        transition={{ duration: 0.16 }}
-        className="fixed inset-0 z-[60] flex flex-col bg-black/90 backdrop-blur-sm"
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label={file.name}
+        className="animate-fade-in fixed inset-0 z-[60] flex flex-col bg-black/95 outline-none"
       >
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-line px-3 py-2.5 sm:gap-3 sm:px-5">
-          <FileTypeIcon name={file.name} mime={file.mime} size={18} />
+        <div className="grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-b border-line px-3 py-2 md:flex md:gap-3 md:px-4">
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-semibold">{file.name}</div>
-            <div className="truncate text-[11px] text-ink-faint">
+            <h2 className="truncate text-sm font-semibold" title={file.name}>{file.name}</h2>
+            <div className="truncate text-xs text-ink-muted">
               {formatFileSize(file.size)} · {cat}
               {files.length > 1 && ` · ${index + 1} of ${files.length}`}
             </div>
           </div>
 
           {isImage && (
-            <div className="hidden items-center gap-1 sm:flex">
+            <div role="group" aria-label="Image view" className="hidden items-center gap-1 lg:flex">
               <IconButton title="Zoom out (−)" onClick={() => zoomBy(0.8)} disabled={zoom <= ZOOM_MIN}>
-                <ZoomOut size={15} />
+                <ZoomOut aria-hidden />
               </IconButton>
-              <span className="w-12 text-center text-[11px] tabular-nums text-ink-faint">
+              <span className="w-12 text-center text-xs tabular-nums text-ink-muted">
                 {Math.round(zoom * 100)}%
               </span>
               <IconButton title="Zoom in (+)" onClick={() => zoomBy(1.25)} disabled={zoom >= ZOOM_MAX}>
-                <ZoomIn size={15} />
+                <ZoomIn aria-hidden />
               </IconButton>
               <IconButton title="Rotate (R)" onClick={() => setRotation((d) => (d + 90) % 360)}>
-                <RotateCw size={15} />
+                <RotateCw aria-hidden />
               </IconButton>
               <IconButton title="Reset view (0)" onClick={resetView}>
-                <Maximize2 size={15} />
+                <Maximize2 aria-hidden />
               </IconButton>
             </div>
           )}
 
-          <div className="flex items-center gap-1">
+          <div className="col-span-2 row-start-2 flex items-center gap-1">
             <IconButton title="Previous (←)" onClick={prev} disabled={index === 0}>
-              <ChevronLeft size={16} />
+              <ChevronLeft aria-hidden />
             </IconButton>
             <IconButton title="Next (→)" onClick={next} disabled={index === files.length - 1}>
-              <ChevronRight size={16} />
+              <ChevronRight aria-hidden />
             </IconButton>
 
             {onToggleStar && (
               <IconButton title={starActive ? 'Remove star' : 'Star'} onClick={() => onToggleStar(file)}>
-                <Star size={15} className={starActive ? 'fill-amber-300 text-amber-300' : ''} />
+                <Star aria-hidden className={starActive ? 'fill-warn text-warn' : ''} />
               </IconButton>
             )}
             {onCopyDriveLink && (
               <IconButton title="Copy link to this file" onClick={() => onCopyDriveLink(file)}>
-                <LinkIcon size={15} />
+                <LinkIcon aria-hidden />
               </IconButton>
             )}
             {publicUrl && onCopyLink && (
               <IconButton title="Copy public CDN link" onClick={() => onCopyLink(publicUrl)}>
-                <Globe size={15} />
+                <Globe aria-hidden />
               </IconButton>
             )}
             <IconButton title="Download (D)" onClick={() => onDownload?.(file)}>
-              <Download size={15} />
+              <Download aria-hidden />
             </IconButton>
             {url && (
               <a
@@ -252,21 +255,23 @@ export default function PreviewModal({
                 rel="noopener noreferrer"
                 title="Open in new tab"
                 aria-label="Open in new tab"
-                className="hidden rounded-lg bg-raised p-2 text-ink transition-colors hover:bg-hover sm:inline-flex"
+                className="btn btn-neutral btn-icon hidden sm:inline-flex"
               >
-                <ExternalLink size={15} />
+                <ExternalLink aria-hidden />
               </a>
             )}
+          </div>
+          <div className="col-start-2 row-start-1">
             <IconButton title="Close (Esc)" onClick={onClose}>
-              <X size={16} />
+              <X aria-hidden />
             </IconButton>
           </div>
         </div>
 
         {/* Stage */}
         <div
-          className="relative flex-1 overflow-hidden"
-          onWheel={onWheel}
+          ref={stageRef}
+          className="relative min-h-0 flex-1 overflow-hidden"
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
@@ -274,13 +279,13 @@ export default function PreviewModal({
           style={{ cursor: isImage && zoom > 1 ? (dragState.current ? 'grabbing' : 'grab') : 'default' }}
         >
           {loading && (
-            <div className="flex h-full items-center justify-center gap-2 text-sm text-ink-faint">
-              <Loader2 size={16} className="animate-spin" /> Loading preview…
+            <div role="status" className="flex h-full items-center justify-center gap-2 text-sm text-ink-muted">
+              <Loader2 size={16} aria-hidden className="animate-spin" /> Loading preview…
             </div>
           )}
           {error && (
-            <div className="flex h-full items-center justify-center text-sm text-red-400">
-              Failed to load preview.
+            <div role="alert" className="flex h-full items-center justify-center text-sm text-danger">
+              The preview could not be loaded.
             </div>
           )}
           {!loading && !error && url && (
@@ -300,19 +305,23 @@ export default function PreviewModal({
 
         {/* Filmstrip */}
         {filmstrip.length > 1 && (
-          <div className="custom-scrollbar flex shrink-0 gap-2 overflow-x-auto border-t border-line px-3 py-2">
+          <div role="group" aria-label="Files in this folder" className="custom-scrollbar flex shrink-0 gap-2 overflow-x-auto border-t border-line px-3 py-2">
             {filmstrip.map((f, i) => (
               <button
                 key={f.key}
+                type="button"
                 onClick={() => onIndexChange(i)}
                 title={f.name}
-                className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-all ${
-                  i === index ? 'border-accent ring-2 ring-accent/40' : 'border-line opacity-60 hover:opacity-100'
+                aria-label={f.name}
+                aria-current={i === index || undefined}
+                data-film-current={i === index || undefined}
+                className={`flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg border transition-opacity ${
+                  i === index ? 'border-accent ring-1 ring-accent' : 'border-line opacity-60 hover:opacity-100 focus-visible:opacity-100'
                 }`}
               >
                 {f.url && categoryOf(f.mime || '', f.name) === 'image' ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={f.url} alt={f.name} className="h-full w-full object-cover" loading="lazy" />
+                  <img src={f.url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
                 ) : (
                   <FileTypeIcon name={f.name} mime={f.mime} size={18} />
                 )}
@@ -320,8 +329,7 @@ export default function PreviewModal({
             ))}
           </div>
         )}
-      </motion.div>
-    </AnimatePresence>
+      </div>
   );
 }
 
@@ -349,7 +357,7 @@ function PreviewContent({ cat, file, url, zoom, rotation, pan, onZoomToggle, onD
     return (
       <div className="flex h-full w-full items-center justify-center bg-black p-4">
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-        <video src={url} controls autoPlay className="max-h-full max-w-full" />
+        <video src={url} aria-label={file.name} controls autoPlay className="max-h-full max-w-full" />
       </div>
     );
   }
@@ -362,7 +370,7 @@ function PreviewContent({ cat, file, url, zoom, rotation, pan, onZoomToggle, onD
         </div>
         <p className="max-w-md truncate text-sm text-ink-muted">{file.name}</p>
         {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
-        <audio src={url} controls autoPlay className="w-full max-w-md" />
+        <audio src={url} aria-label={file.name} controls autoPlay className="w-full max-w-md" />
       </div>
     );
   }
@@ -383,12 +391,8 @@ function PreviewContent({ cat, file, url, zoom, rotation, pan, onZoomToggle, onD
     <div className="flex h-full w-full flex-col items-center justify-center gap-4 p-6 text-sm text-ink-muted">
       <FileTypeIcon name={file.name} mime={file.mime} size={44} />
       <p>No inline preview for this file type.</p>
-      <button
-        onClick={() => onDownload?.(file)}
-        className="flex items-center gap-2 rounded-lg bg-accent px-4 py-2 text-white transition-colors hover:bg-accent-strong"
-      >
-        <Download size={16} />
-        Download
+      <button type="button" onClick={() => onDownload?.(file)} className="btn btn-primary">
+        <Download aria-hidden /> Download
       </button>
     </div>
   );
@@ -405,8 +409,8 @@ function DocPreview({ url, name, onDownload }) {
     return (
       <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-sm text-ink-muted">
         <p>This document could not be rendered inline.</p>
-        <button onClick={onDownload} className="btn-neutral flex items-center gap-2">
-          <Download size={15} /> Download instead
+        <button type="button" onClick={onDownload} className="btn btn-neutral">
+          <Download aria-hidden /> Download instead
         </button>
       </div>
     );

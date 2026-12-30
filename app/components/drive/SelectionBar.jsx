@@ -1,40 +1,30 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { AnimatePresence } from 'framer-motion';
+import * as m from 'framer-motion/m';
 import {
-  Trash2, Move, Copy, Download, X, CheckSquare, Square, Scissors, Star, MoreHorizontal,
+  Trash2, Move, Copy, CopyPlus, Download, X, CheckSquare, Square, Scissors, Star, MoreHorizontal,
 } from 'lucide-react';
+import useMenu from '@/app/hooks/useMenu';
 import { formatCompactBytes } from '@/utils/formatFileSize';
 
-function Action({ icon, label, onClick, disabled, danger }) {
+// Labels only once there is room for all of them; below that the bar is
+// icon-only. Measured on the file area, not the window, because the sidebar and
+// details panel take their share of it. It must never scroll, which is what the overflow menu is for.
+function Action({ icon: Icon, label, onClick, disabled, danger }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      title={label}
-      aria-label={label}
-      className={`flex shrink-0 items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm transition-colors disabled:opacity-50 ${
-        danger ? 'bg-red-900/60 hover:bg-red-800' : 'bg-raised hover:bg-hover'
-      }`}
-    >
-      {icon}
-      {/* Labels only once there is room for all of them; below that the bar is
-          icon-only. It must never scroll — see the overflow menu. */}
-      <span className="hidden xl:inline">{label}</span>
+    <button type="button" onClick={onClick} disabled={disabled} title={label} className={`btn ${danger ? 'btn-danger' : 'btn-neutral'} w-(--control) px-0 @min-[60rem]:w-auto @min-[60rem]:px-3`}>
+      <Icon aria-hidden />
+      <span className="sr-only @min-[60rem]:not-sr-only">{label}</span>
     </button>
   );
 }
 
-function MenuItem({ icon, label, onClick, disabled }) {
+function MenuItem({ icon: Icon, label, onClick, disabled }) {
   return (
-    <button
-      onClick={onClick}
-      disabled={disabled}
-      className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-ink-muted transition-colors hover:bg-hover hover:text-ink disabled:opacity-50"
-    >
-      <span className="text-ink-faint">{icon}</span>
-      {label}
+    <button type="button" role="menuitem" tabIndex={-1} onClick={onClick} disabled={disabled} className="row">
+      <Icon size={16} aria-hidden /> {label}
     </button>
   );
 }
@@ -56,126 +46,116 @@ export default function SelectionBar({
 }) {
   const allSelected = totalCount > 0 && count >= totalCount;
   const [menuOpen, setMenuOpen] = useState(false);
-  const menuRef = useRef(null);
+  const wrapRef = useRef(null);
+  const menuProps = useMenu(menuOpen, () => setMenuOpen(false));
 
   useEffect(() => {
     if (!menuOpen) return undefined;
     const onDown = (e) => {
-      if (!menuRef.current?.contains(e.target)) setMenuOpen(false);
+      if (!wrapRef.current?.contains(e.target)) setMenuOpen(false);
     };
-    const onKey = (e) => e.key === 'Escape' && setMenuOpen(false);
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
-    return () => {
-      document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
-    };
+    return () => document.removeEventListener('mousedown', onDown);
   }, [menuOpen]);
 
   useEffect(() => {
     if (count === 0) setMenuOpen(false);
   }, [count]);
 
+  // Same order as the context menu: close, let focus return, then act.
   const run = (fn) => () => {
     setMenuOpen(false);
-    fn?.();
+    setTimeout(fn, 0);
   };
 
+  const SelectIcon = allSelected ? CheckSquare : Square;
+  const selectLabel = allSelected ? 'Deselect all' : 'Select all';
+  const toggleAll = allSelected ? onClear : onSelectAll;
+
   return (
-    <AnimatePresence>
-      {count > 0 && (
-        <motion.div
-          initial={{ y: 80, opacity: 0 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: 80, opacity: 0 }}
-          transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-          className="fixed bottom-4 left-1/2 z-40 w-[min(calc(100%-1rem),900px)] -translate-x-1/2"
-        >
-          <div className="glass flex items-center gap-1.5 rounded-2xl px-2 py-2 sm:gap-2 sm:px-3">
-            <button
-              onClick={onClear}
-              className="shrink-0 rounded-lg p-2 transition-colors hover:bg-hover"
-              aria-label="Clear selection"
-              title="Clear selection (Esc)"
-            >
-              <X size={16} />
-            </button>
+    <>
+      <p role="status" className="sr-only">{count > 0 ? `${count} selected` : ''}</p>
+      <AnimatePresence>
+        {count > 0 && (
+          <m.div
+            initial={{ y: 24, opacity: 0 }}
+            animate={{ y: 0, opacity: 1 }}
+            exit={{ y: 24, opacity: 0 }}
+            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+            className="@container pointer-events-none absolute inset-x-0 bottom-4 z-40 px-2"
+          >
+            <div role="region" aria-label="Selection actions" className="overlay pointer-events-auto mx-auto flex max-w-[1000px] items-center gap-1 rounded-xl p-1.5 xs:gap-1.5">
+              <button type="button" onClick={onClear} className="btn btn-ghost btn-icon" aria-label="Clear selection" title="Clear selection (Esc)">
+                <X aria-hidden />
+              </button>
 
-            <div className="min-w-0 shrink">
-              <div className="truncate text-[13px] font-medium leading-tight sm:text-sm">
-                {count} <span className="hidden xs:inline">selected</span>
+              <div className="min-w-0 leading-tight sm:shrink-0">
+                <div className="truncate text-sm font-medium">
+                  {count} <span className="hidden sm:inline">selected</span>
+                </div>
+                {bytes > 0 && <div className="truncate text-xs text-ink-muted">{formatCompactBytes(bytes)}</div>}
               </div>
-              {bytes > 0 && (
-                <div className="truncate text-[11px] leading-tight text-ink-faint">{formatCompactBytes(bytes)}</div>
+
+              {totalCount > 1 && (
+                <button type="button" onClick={toggleAll} className="btn btn-ghost hidden px-2.5 @min-[44rem]:inline-flex">
+                  <SelectIcon aria-hidden /> {selectLabel}
+                </button>
               )}
+
+              <div className="flex-1" />
+
+              {/* Primary actions, always reachable in one tap. */}
+              <Action icon={Star} label="Star" onClick={onStar} disabled={busy} />
+              <Action icon={Download} label="Download" onClick={onDownloadZip} disabled={busy} />
+              <Action icon={Move} label="Move to…" onClick={onMove} disabled={busy} />
+
+              {/* Secondary actions: inline once wide, folded into a menu before
+                  the row would ever need to scroll. */}
+              <div className="hidden @min-[60rem]:contents">
+                <Action icon={Scissors} label="Cut" onClick={onCut} disabled={busy} />
+                <Action icon={Copy} label="Copy" onClick={onClipboardCopy} disabled={busy} />
+                <Action icon={CopyPlus} label="Copy to…" onClick={onCopy} disabled={busy} />
+              </div>
+
+              <div ref={wrapRef} className="relative shrink-0 @min-[60rem]:hidden">
+                <button
+                  type="button"
+                  onClick={() => setMenuOpen((v) => !v)}
+                  disabled={busy}
+                  className="btn btn-neutral btn-icon"
+                  aria-label="More actions"
+                  aria-haspopup="menu"
+                  aria-expanded={menuOpen}
+                  title="More actions"
+                >
+                  <MoreHorizontal aria-hidden />
+                </button>
+
+                <AnimatePresence>
+                  {menuOpen && (
+                    <m.div
+                      {...menuProps}
+                      aria-label="More actions"
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      exit={{ opacity: 0 }}
+                      transition={{ duration: 0.12 }}
+                      className="menu overlay absolute bottom-full right-0 mb-3 min-w-44 rounded-xl"
+                    >
+                      {totalCount > 1 && <MenuItem icon={SelectIcon} label={selectLabel} onClick={run(toggleAll)} />}
+                      <MenuItem icon={Scissors} label="Cut" onClick={run(onCut)} disabled={busy} />
+                      <MenuItem icon={Copy} label="Copy" onClick={run(onClipboardCopy)} disabled={busy} />
+                      <MenuItem icon={CopyPlus} label="Copy to…" onClick={run(onCopy)} disabled={busy} />
+                    </m.div>
+                  )}
+                </AnimatePresence>
+              </div>
+
+              <Action icon={Trash2} label="Trash" onClick={onDelete} disabled={busy} danger />
             </div>
-
-            {totalCount > 1 && (
-              <button
-                onClick={() => (allSelected ? onClear() : onSelectAll())}
-                className="hidden shrink-0 items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-ink-muted transition-colors hover:bg-hover hover:text-ink sm:flex"
-                title={allSelected ? 'Deselect all' : 'Select all'}
-              >
-                {allSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                <span className="hidden lg:inline">{allSelected ? 'Deselect all' : 'Select all'}</span>
-              </button>
-            )}
-
-            <div className="min-w-1 flex-1" />
-
-            {/* Primary actions — always reachable in one tap. */}
-            <Action icon={<Star size={14} />} label="Star" onClick={onStar} disabled={busy} />
-            <Action icon={<Download size={14} />} label="ZIP" onClick={onDownloadZip} disabled={busy} />
-            <Action icon={<Move size={14} />} label="Move to…" onClick={onMove} disabled={busy} />
-
-            {/* Secondary actions: inline once wide, folded into a menu before
-                the row would ever need to scroll. */}
-            <div className="hidden xl:contents">
-              <Action icon={<Scissors size={14} />} label="Cut" onClick={onCut} disabled={busy} />
-              <Action icon={<Copy size={14} />} label="Copy" onClick={onClipboardCopy} disabled={busy} />
-              <Action icon={<Copy size={14} />} label="Copy to…" onClick={onCopy} disabled={busy} />
-            </div>
-
-            <div ref={menuRef} className="relative shrink-0 xl:hidden">
-              <button
-                onClick={() => setMenuOpen((v) => !v)}
-                disabled={busy}
-                className="flex items-center rounded-lg bg-raised px-2.5 py-1.5 transition-colors hover:bg-hover disabled:opacity-50"
-                aria-label="More actions"
-                aria-expanded={menuOpen}
-                title="More actions"
-              >
-                <MoreHorizontal size={14} />
-              </button>
-
-              <AnimatePresence>
-                {menuOpen && (
-                  <motion.div
-                    initial={{ opacity: 0, y: 6, scale: 0.97 }}
-                    animate={{ opacity: 1, y: 0, scale: 1 }}
-                    exit={{ opacity: 0, y: 4, scale: 0.98 }}
-                    transition={{ duration: 0.14 }}
-                    className="glass absolute bottom-full right-0 mb-2 min-w-[180px] overflow-hidden rounded-xl py-1"
-                  >
-                    {totalCount > 1 && (
-                      <MenuItem
-                        icon={allSelected ? <CheckSquare size={14} /> : <Square size={14} />}
-                        label={allSelected ? 'Deselect all' : 'Select all'}
-                        onClick={run(allSelected ? onClear : onSelectAll)}
-                      />
-                    )}
-                    <MenuItem icon={<Scissors size={14} />} label="Cut" onClick={run(onCut)} disabled={busy} />
-                    <MenuItem icon={<Copy size={14} />} label="Copy" onClick={run(onClipboardCopy)} disabled={busy} />
-                    <MenuItem icon={<Copy size={14} />} label="Copy to…" onClick={run(onCopy)} disabled={busy} />
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-
-            <Action icon={<Trash2 size={14} />} label="Trash" onClick={onDelete} disabled={busy} danger />
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+          </m.div>
+        )}
+      </AnimatePresence>
+    </>
   );
 }

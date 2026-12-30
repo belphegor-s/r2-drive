@@ -142,13 +142,13 @@ function Editor({ scope, prefix, busy, onSave, onClose }) {
           maxLength={80}
           className="min-w-0 flex-1 bg-transparent py-1.5 text-lg font-semibold placeholder:text-ink-faint !outline-none"
         />
-        <button type="button" onClick={onClose} className="rounded-lg p-2 text-ink-muted transition-colors hover:bg-hover hover:text-ink" aria-label="Close and keep draft" title="Close and keep draft (Esc)">
-          <X size={18} />
+        <button type="button" onClick={onClose} className="btn btn-ghost btn-icon" aria-label="Close and keep draft" title="Close and keep draft (Esc)">
+          <X aria-hidden />
         </button>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1.5">
-        <div role="toolbar" aria-label="Formatting" className={`flex ${preview ? 'invisible md:visible' : ''}`}>
+      <div className="flex items-center justify-between gap-2 border-b border-line px-3 py-1">
+        <div role="toolbar" aria-label="Formatting" className={`flex min-w-0 ${preview ? 'invisible md:visible' : ''}`}>
           {TOOLS.map((tool) => (
             <button
               key={tool.label}
@@ -156,16 +156,16 @@ function Editor({ scope, prefix, busy, onSave, onClose }) {
               // Keeps focus, and the phone keyboard, in the textarea.
               onMouseDown={(e) => e.preventDefault()}
               onClick={() => applyTool(bodyRef.current, tool)}
-              className="rounded-md p-2 text-ink-muted transition-colors hover:bg-hover hover:text-ink"
+              className="btn btn-ghost btn-icon shrink"
               aria-label={tool.label}
               title={tool.key ? `${tool.label} (${MOD_LABEL} ${tool.key.toUpperCase()})` : tool.label}
             >
-              <tool.icon size={16} />
+              <tool.icon aria-hidden />
             </button>
           ))}
         </div>
-        <button type="button" onClick={() => setPreview((v) => !v)} className="flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-2 text-xs text-ink-muted transition-colors hover:bg-hover hover:text-ink md:hidden">
-          {preview ? <><Pencil size={14} /> Write</> : <><Eye size={14} /> Preview</>}
+        <button type="button" onClick={() => setPreview((v) => !v)} className="btn btn-ghost px-2 md:hidden">
+          {preview ? <><Pencil aria-hidden /> Write</> : <><Eye aria-hidden /> Preview</>}
         </button>
       </div>
 
@@ -180,20 +180,20 @@ function Editor({ scope, prefix, busy, onSave, onClose }) {
           aria-label="Note"
           className={`custom-scrollbar h-full w-full resize-none bg-transparent px-5 py-4 leading-relaxed placeholder:text-ink-faint !outline-none ${preview ? 'hidden md:block' : ''}`}
         />
-        <div className={`custom-scrollbar min-w-0 overflow-y-auto px-5 py-4 ${preview ? '' : 'hidden md:block'}`} aria-label="Preview">
+        <div className={`custom-scrollbar min-w-0 overflow-y-auto px-5 py-4 ${preview ? '' : 'hidden md:block'}`} role="region" aria-label="Preview" tabIndex={0}>
           {deferredBody.trim() ? <Markdown>{deferredBody}</Markdown> : <p className="text-ink-faint">Preview</p>}
         </div>
       </div>
 
       <div className="flex items-center justify-between gap-3 border-t border-line px-5 py-3">
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-ink-muted">
-          {scope === 'public' ? <Globe size={13} className="shrink-0 text-accent" /> : <Lock size={13} className="shrink-0 text-warn" />}
+          {scope === 'public' ? <Globe size={14} aria-hidden className="shrink-0 text-accent-ink" /> : <Lock size={14} aria-hidden className="shrink-0 text-warn" />}
           <span className="truncate">
             {scope === 'public' ? 'Public' : 'Private'} / {prefix || 'My drive'}
             {scope === 'public' && <span className="hidden sm:inline"> · Anyone with the link can read it</span>}
           </span>
         </p>
-        <button type="button" onClick={save} disabled={!canSave} className="btn-primary !w-auto shrink-0 items-center gap-2" title={`Save (${MOD_LABEL} Enter)`}>
+        <button type="button" onClick={save} disabled={!canSave} className="btn btn-primary" title={`Save (${MOD_LABEL} Enter)`}>
           {busy ? 'Saving…' : 'Save note'}
         </button>
       </div>
@@ -203,7 +203,7 @@ function Editor({ scope, prefix, busy, onSave, onClose }) {
 
 export default function NoteEditor({ open, onClose, ...props }) {
   return (
-    <Modal open={open} onClose={props.busy ? () => {} : onClose} maxWidth="max-w-5xl" closeOnBackdrop={false}>
+    <Modal open={open} onClose={props.busy ? undefined : onClose} label="Quick note" maxWidth="max-w-5xl" closeOnBackdrop={false}>
       <Editor key={props.scope} onClose={onClose} {...props} />
     </Modal>
   );

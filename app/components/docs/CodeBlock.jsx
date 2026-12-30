@@ -11,7 +11,7 @@ export default async function CodeBlock({ title, code, lang = 'bash', tall = fal
         <span className="truncate">{title}</span>
         <CopyButton text={code} />
       </figcaption>
-      <pre tabIndex={0} aria-label={title} className={`custom-scrollbar overflow-auto p-4 text-[13px] leading-relaxed ${tall ? 'max-h-[32rem]' : ''}`}>
+      <pre tabIndex={0} role="group" aria-label={title} className={`custom-scrollbar overflow-auto p-4 text-[13px] leading-relaxed ${tall ? 'max-h-[32rem]' : ''}`}>
         <code>
           {lines.map((tokens, i) => (
             <Fragment key={i}>

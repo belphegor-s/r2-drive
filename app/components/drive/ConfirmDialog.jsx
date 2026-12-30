@@ -13,18 +13,14 @@ export default function ConfirmDialog({
   danger = false,
 }) {
   return (
-    <Modal open={open} onClose={busy ? () => {} : onClose}>
+    <Modal open={open} onClose={busy ? undefined : onClose} label={title}>
       <div className="p-6">
-        <h3 className="text-lg font-semibold">{title}</h3>
+        <h2 className="text-lg font-semibold">{title}</h2>
         {message && <div className="mt-3 whitespace-pre-line text-sm text-ink-muted">{message}</div>}
         <div className="mt-6 flex justify-end gap-2">
-          <button onClick={onClose} className="btn-neutral" disabled={busy}>Cancel</button>
-          <button
-            onClick={onConfirm}
-            disabled={busy}
-            autoFocus
-            className={danger ? 'btn-danger-variant' : 'rounded-lg bg-accent px-4 py-2 text-sm text-white transition-colors hover:bg-accent-strong disabled:opacity-50'}
-          >
+          {/* Focus starts on the safe choice when the other one is destructive. */}
+          <button type="button" onClick={onClose} data-autofocus={danger || undefined} className="btn btn-neutral" disabled={busy}>Cancel</button>
+          <button type="button" onClick={onConfirm} data-autofocus={!danger || undefined} disabled={busy} className={`btn ${danger ? 'btn-danger' : 'btn-primary'}`}>
             {busy ? 'Working…' : confirmLabel}
           </button>
         </div>

@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
+import dynamic from 'next/dynamic';
 import toast from 'react-hot-toast';
 import {
   Eye, Download, Pencil, Move, Copy, Trash2, Share2, Link as LinkIcon, FolderOpen, Archive,
   Star, Scissors, ClipboardPaste, Info, FolderPlus, Upload, FolderUp, LayoutGrid, List,
-  RefreshCw, Keyboard, KeyRound, Clock, PanelRight, Files, ShieldAlert, NotebookPen,
+  RefreshCw, Keyboard, KeyRound, Clock, PanelRight, Files, ShieldAlert, NotebookPen, TriangleAlert,
 } from 'lucide-react';
 import Navbar from '@/app/components/Navbar';
 import Sidebar from './Sidebar';
@@ -17,19 +18,15 @@ import FileList from './FileList';
 import FilterBar from './FilterBar';
 import ContextMenu from './ContextMenu';
 import SelectionBar from './SelectionBar';
-import PreviewModal from './PreviewModal';
 import NewFolderModal from './NewFolderModal';
-import NoteEditor from './NoteEditor';
 import RenameDialog from './RenameDialog';
 import ConfirmDialog from './ConfirmDialog';
-import MoveCopyDialog from './MoveCopyDialog';
-import ShareDialog from './ShareDialog';
 import UploadProgress from './UploadProgress';
 import CommandPalette from './CommandPalette';
-import ShortcutsModal from './ShortcutsModal';
-import TrashDialog from './TrashDialog';
 import DetailsPanel from './DetailsPanel';
 import { GridSkeleton, ListSkeleton } from './Skeletons';
+import lazyDialog from '@/app/lib/lazyDialog';
+import useDialog from '@/app/hooks/useDialog';
 import useDriveData from '@/app/hooks/useDriveData';
 import useSelection from '@/app/hooks/useSelection';
 import useContextMenu from '@/app/hooks/useContextMenu';
@@ -49,6 +46,14 @@ import { relPathFromKey, keyFromRelPath, folderOfRelPath, fileLink } from '@/app
 import { MOD_LABEL, formatCombo, getShortcut } from '@/app/lib/shortcuts';
 import { formatCompactBytes } from '@/utils/formatFileSize';
 import copyToClipboard from '@/utils/copyToClipboard';
+
+// Rarely opened, or heavy: each is downloaded the first time it is needed.
+const PreviewModal = dynamic(() => import('./PreviewModal'), { ssr: false });
+const NoteEditor = lazyDialog(() => import('./NoteEditor'));
+const MoveCopyDialog = lazyDialog(() => import('./MoveCopyDialog'));
+const ShareDialog = lazyDialog(() => import('./ShareDialog'));
+const ShortcutsModal = lazyDialog(() => import('./ShortcutsModal'));
+const TrashDialog = lazyDialog(() => import('./TrashDialog'));
 
 const PREVIEWABLE = ['image', 'video', 'audio', 'pdf', 'text', 'doc'];
 
@@ -112,12 +117,16 @@ export default function DrivePage({ scope }) {
   const previewRel = searchParams.get('preview') || '';
   const previewKey = useMemo(() => keyFromRelPath(scope, previewRel), [scope, previewRel]);
 
-  const { data, loading, refresh } = useDriveData(scope, prefix);
+  const { data, loading, error: listError, refresh } = useDriveData(scope, prefix);
 
   const [view, setView] = usePersistentState('drive.view', 'grid');
   const [sort, setSort] = usePersistentState('drive.sort', { by: 'modified', dir: 'desc' });
   const [detailsOpen, setDetailsOpen] = usePersistentState('drive.details', false);
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [sidebarHidden, setSidebarHidden] = usePersistentState('drive.sidebarHidden', false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const isDesktop = useMediaQuery('(min-width: 48rem)');
+  const sidebarOpen = drawerOpen && !isDesktop;
+  const drawerRef = useDialog(sidebarOpen, () => setDrawerOpen(false));
   const [treeRefreshKey, setTreeRefreshKey] = useState(0);
   const [refreshing, setRefreshing] = useState(false);
 
@@ -635,7 +644,7 @@ export default function DrivePage({ scope }) {
                         toast.dismiss(t.id);
                         undoTrash(tokens);
                       }}
-                      className="rounded bg-white/15 px-2 py-0.5 text-xs font-medium hover:bg-white/25"
+                      className="btn btn-neutral btn-sm"
                     >
                       Undo
                     </button>
@@ -697,7 +706,7 @@ export default function DrivePage({ scope }) {
     async (destPrefix = prefix) => {
       const load = clipboard.payload();
       if (!load) return;
-      if (load.mode === 'move' && load.sourcePrefix === destPrefix) {
+      if (load.mode === 'cut' && load.sourcePrefix === destPrefix) {
         clipboard.clear();
         return;
       }
@@ -877,6 +886,13 @@ export default function DrivePage({ scope }) {
     return Math.max(1, cols.split(' ').filter(Boolean).length);
   }, [view]);
 
+  // Real focus travels with the cursor, so a screen reader hears each item.
+  const focusItem = useCallback((index) => {
+    const el = contentRef.current?.querySelector(`[data-item-index="${index}"]`);
+    el?.focus({ preventScroll: true });
+    el?.scrollIntoView({ block: 'nearest' });
+  }, []);
+
   const moveCursor = useCallback(
     (delta, { extend = false } = {}) => {
       if (allCurrentIds.length === 0) return;
@@ -888,11 +904,9 @@ export default function DrivePage({ scope }) {
       if (extend) selection.click(id, next, allCurrentIds, { shiftKey: true });
       else selection.setOnly(id);
 
-      contentRef.current
-        ?.querySelector(`[data-item-index="${next}"]`)
-        ?.scrollIntoView({ block: 'nearest' });
+      focusItem(next);
     },
-    [allCurrentIds, cursorIndex, selection],
+    [allCurrentIds, cursorIndex, selection, focusItem],
   );
 
   const jumpCursor = useCallback(
@@ -901,8 +915,9 @@ export default function DrivePage({ scope }) {
       const next = target === 'first' ? 0 : allCurrentIds.length - 1;
       setCursorIndex(next);
       selection.setOnly(allCurrentIds[next]);
+      focusItem(next);
     },
-    [allCurrentIds, selection],
+    [allCurrentIds, selection, focusItem],
   );
 
   // ─── Item handlers ───────────────────────────────────────────────────────
@@ -940,55 +955,55 @@ export default function DrivePage({ scope }) {
       const items = [];
 
       if (single?.kind === 'file') {
-        items.push({ label: 'Preview', icon: <Eye size={14} />, shortcut: shortcutLabel('open'), onClick: () => openPreview(single.item) });
-        items.push({ label: 'Download', icon: <Download size={14} />, shortcut: shortcutLabel('download'), onClick: () => downloadOne(single.item) });
+        items.push({ label: 'Preview', icon: <Eye size={16} />, shortcut: shortcutLabel('open'), onClick: () => openPreview(single.item) });
+        items.push({ label: 'Download', icon: <Download size={16} />, shortcut: shortcutLabel('download'), onClick: () => downloadOne(single.item) });
         if (single.item.url) {
-          items.push({ label: 'Copy link', icon: <LinkIcon size={14} />, shortcut: shortcutLabel('copyLink'), onClick: () => copyLink(single.item.url) });
+          items.push({ label: 'Copy link', icon: <LinkIcon size={16} />, shortcut: shortcutLabel('copyLink'), onClick: () => copyLink(single.item.url) });
         }
         if (scope === 'private') {
-          items.push({ label: 'Share (pre-signed)', icon: <Share2 size={14} />, onClick: () => setShareKey(single.item.key) });
+          items.push({ label: 'Share (pre-signed)', icon: <Share2 size={16} />, onClick: () => setShareKey(single.item.key) });
         }
-        items.push({ label: 'Copy drive link', icon: <LinkIcon size={14} />, onClick: () => copyDriveLink(single.item) });
-        items.push({ label: 'Copy object key', icon: <Copy size={14} />, onClick: () => copyLink(single.item.key) });
+        items.push({ label: 'Copy drive link', icon: <LinkIcon size={16} />, onClick: () => copyDriveLink(single.item) });
+        items.push({ label: 'Copy object key', icon: <Copy size={16} />, onClick: () => copyLink(single.item.key) });
       }
 
       if (single?.kind === 'folder') {
-        items.push({ label: 'Open', icon: <FolderOpen size={14} />, shortcut: shortcutLabel('open'), onClick: () => navigate(single.item.prefix) });
-        items.push({ label: 'Download as ZIP', icon: <Archive size={14} />, onClick: () => zipFolder(single.item) });
+        items.push({ label: 'Open', icon: <FolderOpen size={16} />, shortcut: shortcutLabel('open'), onClick: () => navigate(single.item.prefix) });
+        items.push({ label: 'Download as ZIP', icon: <Archive size={16} />, onClick: () => zipFolder(single.item) });
       }
 
       if (operating.length > 1) {
-        items.push({ label: `Download ${operating.length} as ZIP`, icon: <Archive size={14} />, onClick: () => zipMultiple(operating) });
+        items.push({ label: `Download ${operating.length} as ZIP`, icon: <Archive size={16} />, onClick: () => zipMultiple(operating) });
       }
 
       if (single) {
         items.push({ divider: true });
         items.push({
           label: starred.isStarred(single.id) ? 'Remove star' : 'Star',
-          icon: <Star size={14} />,
+          icon: <Star size={16} />,
           shortcut: shortcutLabel('star'),
           onClick: () => toggleStar(single),
         });
-        items.push({ label: 'Rename', icon: <Pencil size={14} />, shortcut: shortcutLabel('rename'), onClick: () => setRenameTarget(single) });
-        items.push({ label: 'Details', icon: <Info size={14} />, shortcut: shortcutLabel('toggleDetails'), onClick: () => setDetailsOpen(true) });
+        items.push({ label: 'Rename', icon: <Pencil size={16} />, shortcut: shortcutLabel('rename'), onClick: () => setRenameTarget(single) });
+        items.push({ label: 'Details', icon: <Info size={16} />, shortcut: shortcutLabel('toggleDetails'), onClick: () => setDetailsOpen(true) });
       }
 
       if (operating.length >= 1) {
         items.push({ divider: true });
-        items.push({ label: 'Cut', icon: <Scissors size={14} />, shortcut: shortcutLabel('clipCut'), onClick: () => doClipCut(operating) });
-        items.push({ label: 'Copy', icon: <Copy size={14} />, shortcut: shortcutLabel('clipCopy'), onClick: () => doClipCopy(operating) });
-        items.push({ label: 'Move to…', icon: <Move size={14} />, onClick: () => setMoveDialog({ mode: 'move', items: operating }) });
-        items.push({ label: 'Copy to…', icon: <Copy size={14} />, onClick: () => setMoveDialog({ mode: 'copy', items: operating }) });
+        items.push({ label: 'Cut', icon: <Scissors size={16} />, shortcut: shortcutLabel('clipCut'), onClick: () => doClipCut(operating) });
+        items.push({ label: 'Copy', icon: <Copy size={16} />, shortcut: shortcutLabel('clipCopy'), onClick: () => doClipCopy(operating) });
+        items.push({ label: 'Move to…', icon: <Move size={16} />, onClick: () => setMoveDialog({ mode: 'move', items: operating }) });
+        items.push({ label: 'Copy to…', icon: <Copy size={16} />, onClick: () => setMoveDialog({ mode: 'copy', items: operating }) });
       }
 
       if (clipboard.has && viewMode === 'browse') {
-        items.push({ label: `Paste here (${clipboard.payload()?.count || 0})`, icon: <ClipboardPaste size={14} />, shortcut: shortcutLabel('clipPaste'), onClick: () => doPaste() });
+        items.push({ label: `Paste here (${clipboard.payload()?.count || 0})`, icon: <ClipboardPaste size={16} />, shortcut: shortcutLabel('clipPaste'), onClick: () => doPaste() });
       }
 
       if (operating.length >= 1) {
         items.push({ divider: true });
-        items.push({ label: 'Move to trash', icon: <Trash2 size={14} />, shortcut: shortcutLabel('trash'), onClick: () => askDelete(operating) });
-        items.push({ label: 'Delete permanently', icon: <ShieldAlert size={14} />, danger: true, shortcut: shortcutLabel('purge'), onClick: () => askDelete(operating, { permanent: true }) });
+        items.push({ label: 'Move to trash', icon: <Trash2 size={16} />, shortcut: shortcutLabel('trash'), onClick: () => askDelete(operating) });
+        items.push({ label: 'Delete permanently', icon: <ShieldAlert size={16} />, danger: true, shortcut: shortcutLabel('purge'), onClick: () => askDelete(operating, { permanent: true }) });
       }
 
       return items;
@@ -1000,23 +1015,23 @@ export default function DrivePage({ scope }) {
   // ─── Command palette entries ─────────────────────────────────────────────
   const commands = useMemo(
     () => [
-      { id: 'cmd-upload-files', label: 'Upload files', keywords: 'add new', icon: <Upload size={15} />, shortcut: shortcutLabel('uploadFiles'), run: () => fileInputRef.current?.click() },
-      { id: 'cmd-upload-folder', label: 'Upload folder', keywords: 'directory add', icon: <FolderUp size={15} />, shortcut: shortcutLabel('uploadFolder'), hidden: !canUploadFolder, run: () => folderInputRef.current?.click() },
-      { id: 'cmd-new-folder', label: 'New folder', keywords: 'create mkdir', icon: <FolderPlus size={15} />, shortcut: shortcutLabel('newFolder'), run: () => setNewFolderOpen(true) },
-      { id: 'cmd-new-note', label: 'Quick note', keywords: 'markdown write text memo new', icon: <NotebookPen size={15} />, shortcut: shortcutLabel('newNote'), run: openNote },
-      { id: 'cmd-refresh', label: 'Refresh listing', keywords: 'reload sync', icon: <RefreshCw size={15} />, shortcut: shortcutLabel('refresh'), run: refreshAll },
-      { id: 'cmd-view', label: view === 'grid' ? 'Switch to list view' : 'Switch to grid view', keywords: 'layout toggle', icon: view === 'grid' ? <List size={15} /> : <LayoutGrid size={15} />, shortcut: shortcutLabel('toggleView'), run: () => setView(view === 'grid' ? 'list' : 'grid') },
-      { id: 'cmd-details', label: detailsOpen ? 'Hide details panel' : 'Show details panel', keywords: 'info sidebar', icon: <PanelRight size={15} />, shortcut: shortcutLabel('toggleDetails'), run: () => setDetailsOpen(!detailsOpen) },
-      { id: 'cmd-recent', label: 'Go to Recent', keywords: 'latest new', icon: <Clock size={15} />, run: () => setViewMode('recent') },
-      { id: 'cmd-starred', label: 'Go to Starred', keywords: 'favourites bookmarks', icon: <Star size={15} />, run: () => setViewMode('starred') },
-      { id: 'cmd-home', label: 'Go to drive root', keywords: 'home top', icon: <Files size={15} />, shortcut: shortcutLabel('goHome'), run: () => navigate('') },
-      { id: 'cmd-trash', label: 'Open trash', keywords: 'deleted bin restore', icon: <Trash2 size={15} />, run: () => setTrashOpen(true) },
-      { id: 'cmd-paste', label: 'Paste here', keywords: 'clipboard move copy', icon: <ClipboardPaste size={15} />, shortcut: shortcutLabel('clipPaste'), hidden: !clipboard.has, run: () => doPaste() },
-      { id: 'cmd-zip', label: 'Download selection as ZIP', keywords: 'archive export', icon: <Archive size={15} />, hidden: selection.size === 0, run: () => zipMultiple(selectionItems()) },
-      { id: 'cmd-trash-sel', label: 'Move selection to trash', keywords: 'delete remove', icon: <Trash2 size={15} />, hidden: selection.size === 0, shortcut: shortcutLabel('trash'), run: () => askDelete(selectionItems()) },
-      { id: 'cmd-shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: <Keyboard size={15} />, shortcut: shortcutLabel('help'), run: () => setShortcutsOpen(true) },
-      { id: 'cmd-switch', label: scope === 'public' ? 'Switch to private drive' : 'Switch to public drive', keywords: 'scope bucket', icon: <Files size={15} />, run: () => router.push(scope === 'public' ? '/upload/private' : '/upload/public') },
-      { id: 'cmd-tokens', label: 'API tokens', keywords: 'key access developer docs', icon: <KeyRound size={15} />, run: () => router.push('/upload/tokens') },
+      { id: 'cmd-upload-files', label: 'Upload files', keywords: 'add new', icon: <Upload size={16} />, shortcut: shortcutLabel('uploadFiles'), run: () => fileInputRef.current?.click() },
+      { id: 'cmd-upload-folder', label: 'Upload folder', keywords: 'directory add', icon: <FolderUp size={16} />, shortcut: shortcutLabel('uploadFolder'), hidden: !canUploadFolder, run: () => folderInputRef.current?.click() },
+      { id: 'cmd-new-folder', label: 'New folder', keywords: 'create mkdir', icon: <FolderPlus size={16} />, shortcut: shortcutLabel('newFolder'), run: () => setNewFolderOpen(true) },
+      { id: 'cmd-new-note', label: 'Quick note', keywords: 'markdown write text memo new', icon: <NotebookPen size={16} />, shortcut: shortcutLabel('newNote'), run: openNote },
+      { id: 'cmd-refresh', label: 'Refresh listing', keywords: 'reload sync', icon: <RefreshCw size={16} />, shortcut: shortcutLabel('refresh'), run: refreshAll },
+      { id: 'cmd-view', label: view === 'grid' ? 'Switch to list view' : 'Switch to grid view', keywords: 'layout toggle', icon: view === 'grid' ? <List size={16} /> : <LayoutGrid size={16} />, shortcut: shortcutLabel('toggleView'), run: () => setView(view === 'grid' ? 'list' : 'grid') },
+      { id: 'cmd-details', label: detailsOpen ? 'Hide details panel' : 'Show details panel', keywords: 'info sidebar', icon: <PanelRight size={16} />, shortcut: shortcutLabel('toggleDetails'), run: () => setDetailsOpen(!detailsOpen) },
+      { id: 'cmd-recent', label: 'Go to Recent', keywords: 'latest new', icon: <Clock size={16} />, run: () => setViewMode('recent') },
+      { id: 'cmd-starred', label: 'Go to Starred', keywords: 'favourites bookmarks', icon: <Star size={16} />, run: () => setViewMode('starred') },
+      { id: 'cmd-home', label: 'Go to drive root', keywords: 'home top', icon: <Files size={16} />, shortcut: shortcutLabel('goHome'), run: () => navigate('') },
+      { id: 'cmd-trash', label: 'Open trash', keywords: 'deleted bin restore', icon: <Trash2 size={16} />, run: () => setTrashOpen(true) },
+      { id: 'cmd-paste', label: 'Paste here', keywords: 'clipboard move copy', icon: <ClipboardPaste size={16} />, shortcut: shortcutLabel('clipPaste'), hidden: !clipboard.has, run: () => doPaste() },
+      { id: 'cmd-zip', label: 'Download selection as ZIP', keywords: 'archive export', icon: <Archive size={16} />, hidden: selection.size === 0, run: () => zipMultiple(selectionItems()) },
+      { id: 'cmd-trash-sel', label: 'Move selection to trash', keywords: 'delete remove', icon: <Trash2 size={16} />, hidden: selection.size === 0, shortcut: shortcutLabel('trash'), run: () => askDelete(selectionItems()) },
+      { id: 'cmd-shortcuts', label: 'Keyboard shortcuts', keywords: 'help keys', icon: <Keyboard size={16} />, shortcut: shortcutLabel('help'), run: () => setShortcutsOpen(true) },
+      { id: 'cmd-switch', label: scope === 'public' ? 'Switch to private drive' : 'Switch to public drive', keywords: 'scope bucket', icon: <Files size={16} />, run: () => router.push(scope === 'public' ? '/upload/private' : '/upload/public') },
+      { id: 'cmd-tokens', label: 'API tokens', keywords: 'key access developer docs', icon: <KeyRound size={16} />, run: () => router.push('/upload/tokens') },
     ],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [view, detailsOpen, clipboard.has, selection.size, scope, canUploadFolder, refreshAll, navigate, router],
@@ -1032,7 +1047,7 @@ export default function DrivePage({ scope }) {
       search: () => setPaletteOpen(true),
       searchAlt: () => setPaletteOpen(true),
       refresh: refreshAll,
-      toggleSidebar: () => setSidebarOpen((v) => !v),
+      toggleSidebar: () => (isDesktop ? setSidebarHidden(!sidebarHidden) : setDrawerOpen((v) => !v)),
       toggleView: () => setView(view === 'grid' ? 'list' : 'grid'),
       toggleDetails: () => setDetailsOpen(!detailsOpen),
 
@@ -1184,6 +1199,9 @@ export default function DrivePage({ scope }) {
     selection,
     scope,
     cursorIndex,
+    // The one item Tab lands on; arrows move between the rest.
+    tabStop: Math.max(0, Math.min(cursorIndex, allCurrentIds.length - 1)),
+    onItemFocus: setCursorIndex,
     onItemClick,
     onItemOpen,
     onItemContext,
@@ -1195,7 +1213,7 @@ export default function DrivePage({ scope }) {
   };
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-canvas text-ink">
+    <div className="flex h-dvh flex-col overflow-hidden bg-canvas text-ink">
       <Navbar onShowShortcuts={() => setShortcutsOpen(true)} />
 
       <div
@@ -1205,8 +1223,10 @@ export default function DrivePage({ scope }) {
         onDragOver={onDragOver}
         onDrop={onDrop}
       >
-        <div className="hidden md:block">
-          <Sidebar
+        {/* The width is reserved in CSS, but the tree only mounts when it can be
+            seen: each one costs a LIST. */}
+        <div className={sidebarHidden ? 'hidden' : 'hidden w-64 shrink-0 md:block'}>
+          {isDesktop && !sidebarHidden && <Sidebar
             scope={scope}
             currentPrefix={prefix}
             view={viewMode}
@@ -1221,37 +1241,37 @@ export default function DrivePage({ scope }) {
             usageLoading={usageLoading}
             usageError={usageError}
             onRefreshUsage={refreshUsage}
-          />
+          />}
         </div>
 
         {sidebarOpen && (
           // Above the selection bar (z-40) and upload toasts (z-50), below modals.
           <div className="fixed inset-0 z-[55] flex md:hidden">
-            <div className="absolute inset-0 bg-black/60" onClick={() => setSidebarOpen(false)} />
-            <div className="relative">
+            <div className="absolute inset-0 bg-black/60" onClick={() => setDrawerOpen(false)} />
+            <div ref={drawerRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Sidebar" className="relative outline-none">
               <Sidebar
                 scope={scope}
                 currentPrefix={prefix}
                 view={viewMode}
                 onNavigate={(p) => {
                   navigate(p);
-                  setSidebarOpen(false);
+                  setDrawerOpen(false);
                 }}
                 onSetView={(v) => {
                   setViewMode(v);
-                  setSidebarOpen(false);
+                  setDrawerOpen(false);
                 }}
                 onFileOpen={(file) => {
                   openPreview(file);
-                  setSidebarOpen(false);
+                  setDrawerOpen(false);
                 }}
                 onOpenTrash={() => {
                   setTrashOpen(true);
-                  setSidebarOpen(false);
+                  setDrawerOpen(false);
                 }}
                 onDropItems={onDropIntoFolder}
                 refreshKey={treeRefreshKey}
-                onClose={() => setSidebarOpen(false)}
+                onClose={() => setDrawerOpen(false)}
                 starredCount={starred.count}
                 usage={usage}
                 usageLoading={usageLoading}
@@ -1262,19 +1282,20 @@ export default function DrivePage({ scope }) {
           </div>
         )}
 
-        <main className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <main id="main" tabIndex={-1} className="relative flex min-h-0 min-w-0 flex-1 flex-col outline-none">
+          <h1 className="sr-only">
+            {scope === 'private' ? 'Private drive' : 'Public drive'}
+            {viewMode === 'browse' ? prefix && `: ${prefix}` : `: ${viewMode}`}
+          </h1>
           <div className="flex shrink-0 flex-col gap-2 border-b border-line bg-canvas px-3 pb-2 pt-3 sm:gap-3 sm:px-6 sm:pb-3 sm:pt-4">
             {clipboard.has && (
               <div className="flex items-center">
-                <button
-                  onClick={() => doPaste()}
-                  className="flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs text-accent transition-colors hover:bg-accent/20"
-                  title={`Paste ${clipboard.payload()?.count} item(s) here`}
-                >
-                  <ClipboardPaste size={13} />
-                  Paste {clipboard.payload()?.count}
-                  <span className="kbd hidden sm:inline">{MOD_LABEL} V</span>
+                <button type="button" onClick={() => doPaste()} className="btn btn-neutral">
+                  <ClipboardPaste aria-hidden />
+                  Paste {clipboard.payload()?.count} here
+                  <span aria-hidden className="kbd hidden sm:inline-flex">{MOD_LABEL} V</span>
                 </button>
+                <button type="button" onClick={clipboard.clear} className="btn btn-ghost ml-1">Cancel</button>
               </div>
             )}
 
@@ -1288,7 +1309,7 @@ export default function DrivePage({ scope }) {
               onUploadFiles={onUploadFiles}
               onUploadFolder={onUploadFolder}
               onOpenPalette={() => setPaletteOpen(true)}
-              onToggleSidebar={() => setSidebarOpen(true)}
+              onToggleSidebar={() => setDrawerOpen(true)}
               onRefresh={refreshAll}
               refreshing={refreshing}
               onToggleDetails={() => setDetailsOpen(!detailsOpen)}
@@ -1299,16 +1320,14 @@ export default function DrivePage({ scope }) {
             />
 
             {viewMode !== 'browse' ? (
-              <div className="flex items-center gap-2 rounded-lg border border-line bg-surface px-3 py-2 text-sm">
-                {viewMode === 'recent' ? <Clock size={14} className="text-accent" /> : <Star size={14} className="text-amber-300" />}
-                <span className="font-medium capitalize">{viewMode}</span>
-                <span className="text-ink-faint">
-                  {viewMode === 'recent' ? 'Most recently modified files across this drive' : 'Items you starred, stored on this device'}
-                </span>
-                <div className="flex-1" />
-                <button onClick={() => setViewMode('browse')} className="btn-neutral-small">
-                  Back to files
-                </button>
+              <div className="flex items-center gap-3 text-sm">
+                <p className="min-w-0 flex-1">
+                  <span className="font-semibold">{viewMode === 'recent' ? 'Recent' : 'Starred'}</span>
+                  <span className="ml-2 text-ink-muted max-sm:hidden">
+                    {viewMode === 'recent' ? 'The files you changed most recently' : 'Kept on this device'}
+                  </span>
+                </p>
+                <button type="button" onClick={() => setViewMode('browse')} className="btn btn-neutral btn-sm">Back to files</button>
               </div>
             ) : (
               <Breadcrumbs scope={scope} prefix={prefix} onNavigate={navigate} onDropItems={onDropIntoFolder} />
@@ -1321,9 +1340,15 @@ export default function DrivePage({ scope }) {
               padding or a grid gap would otherwise seed a selection here, which
               is the ancestor the browser falls back to. Matches Finder/Drive,
               where grid text is not selectable; use Details to copy a key. */}
-          <div ref={contentRef} className="custom-scrollbar flex-1 select-none overflow-y-auto p-3 pb-32 sm:p-6">
+          <div ref={contentRef} className="custom-scrollbar flex-1 select-none overflow-y-auto px-3 pt-3 pb-32 sm:px-6 sm:pt-6">
             {isLoading ? (
               view === 'grid' ? <GridSkeleton /> : <ListSkeleton />
+            ) : listError && viewMode === 'browse' ? (
+              <div role="alert">
+                <Empty icon={TriangleAlert} title="This folder could not be loaded" hint="Check your connection and try again.">
+                  <button type="button" onClick={refreshAll} disabled={refreshing} className="btn btn-neutral mt-4">Try again</button>
+                </Empty>
+              </div>
             ) : isEmpty ? (
               <EmptyState
                 viewMode={viewMode}
@@ -1337,6 +1362,22 @@ export default function DrivePage({ scope }) {
               <FileList {...gridProps} />
             )}
           </div>
+          <SelectionBar
+            // The mobile drawer overlays the same corner; showing both is noise.
+            count={sidebarOpen ? 0 : selection.size}
+            totalCount={allCurrentIds.length}
+            bytes={selectionBytes}
+            onClear={selection.clear}
+            onSelectAll={() => selection.setAll(allCurrentIds)}
+            busy={busy}
+            onDelete={() => askDelete(selectionItems())}
+            onMove={() => setMoveDialog({ mode: 'move', items: selectionItems() })}
+            onCopy={() => setMoveDialog({ mode: 'copy', items: selectionItems() })}
+            onCut={() => doClipCut()}
+            onClipboardCopy={() => doClipCopy()}
+            onStar={() => selectionItems().forEach((e) => starred.toggle({ id: e.id, kind: e.kind, item: e.item }))}
+            onDownloadZip={() => zipMultiple(selectionItems())}
+          />
         </main>
 
         <DetailsPanel
@@ -1356,29 +1397,12 @@ export default function DrivePage({ scope }) {
 
         {dropOver && (
           <div className="pointer-events-none absolute inset-0 z-30 flex items-center justify-center border-4 border-dashed border-accent/60 bg-accent/10">
-            <div className="glass rounded-2xl px-6 py-4 font-medium text-accent">
+            <div className="overlay rounded-2xl px-6 py-4 font-medium text-accent-ink">
               Drop to upload to <span className="text-ink">/{prefix || ''}</span>
             </div>
           </div>
         )}
       </div>
-
-      <SelectionBar
-        // The mobile drawer overlays the same corner; showing both is noise.
-        count={sidebarOpen ? 0 : selection.size}
-        totalCount={allCurrentIds.length}
-        bytes={selectionBytes}
-        onClear={selection.clear}
-        onSelectAll={() => selection.setAll(allCurrentIds)}
-        busy={busy}
-        onDelete={() => askDelete(selectionItems())}
-        onMove={() => setMoveDialog({ mode: 'move', items: selectionItems() })}
-        onCopy={() => setMoveDialog({ mode: 'copy', items: selectionItems() })}
-        onCut={() => doClipCut()}
-        onClipboardCopy={() => doClipCopy()}
-        onStar={() => selectionItems().forEach((e) => starred.toggle({ id: e.id, kind: e.kind, item: e.item }))}
-        onDownloadZip={() => zipMultiple(selectionItems())}
-      />
 
       <ContextMenu menu={ctxMenu.menu} items={ctxMenu.menu ? contextItems(ctxMenu.menu.target) : []} onClose={ctxMenu.close} />
 
@@ -1466,7 +1490,7 @@ function EmptyState({ viewMode, filterCat, onClearFilter, onUpload }) {
   if (filterCat) {
     return (
       <Empty title="Nothing matches this filter" hint="Try a different file type.">
-        <button onClick={onClearFilter} className="btn-neutral mt-4">Clear filter</button>
+        <button type="button" onClick={onClearFilter} className="btn btn-neutral mt-4">Clear filter</button>
       </Empty>
     );
   }
@@ -1478,23 +1502,19 @@ function EmptyState({ viewMode, filterCat, onClearFilter, onUpload }) {
   }
   return (
     <Empty title="This folder is empty" hint="Drag files anywhere on this page, or use the button below.">
-      <button onClick={onUpload} className="btn-neutral mt-4 flex items-center gap-2">
-        <Upload size={15} /> Upload files
+      <button type="button" onClick={onUpload} className="btn btn-neutral mt-4">
+        <Upload aria-hidden /> Upload files
       </button>
     </Empty>
   );
 }
 
-function Empty({ title, hint, children }) {
+function Empty({ icon: Icon = FolderOpen, title, hint, children }) {
   return (
     <div className="flex flex-col items-center justify-center py-24 text-center text-ink-muted">
-      <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl border border-line bg-surface">
-        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" className="text-ink-faint">
-          <path d="M3 7.8C3 6.12 3 5.28 3.327 4.638a3 3 0 0 1 1.311-1.311C5.28 3 6.12 3 7.8 3h1.6l2 2H16.2c1.68 0 2.52 0 3.162.327a3 3 0 0 1 1.311 1.311C21 7.28 21 8.12 21 9.8V14.2c0 1.68 0 2.52-.327 3.162a3 3 0 0 1-1.311 1.311C18.72 19 17.88 19 16.2 19H7.8c-1.68 0-2.52 0-3.162-.327a3 3 0 0 1-1.311-1.311C3 16.72 3 15.88 3 14.2z" />
-        </svg>
-      </div>
+      <Icon size={32} strokeWidth={1.5} aria-hidden className="mb-3 text-ink-faint" />
       <p className="text-sm font-medium text-ink">{title}</p>
-      <p className="mt-1 max-w-xs text-xs">{hint}</p>
+      <p className="mt-1 max-w-xs text-sm">{hint}</p>
       {children}
     </div>
   );

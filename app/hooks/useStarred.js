@@ -21,16 +21,14 @@ export default function useStarred(scope) {
   const toggle = useCallback(
     (entry) => {
       if (!entry?.id) return false;
-      let added = false;
+      const added = !ids.has(entry.id);
       setItems((prev) => {
-        const exists = prev.some((i) => i.id === entry.id);
-        added = !exists;
-        if (exists) return prev.filter((i) => i.id !== entry.id);
-        return [{ ...entry, starredAt: Date.now() }, ...prev].slice(0, 200);
+        const rest = prev.filter((i) => i.id !== entry.id);
+        return added ? [{ ...entry, starredAt: Date.now() }, ...rest].slice(0, 200) : rest;
       });
       return added;
     },
-    [setItems],
+    [ids, setItems],
   );
 
   const remove = useCallback((id) => setItems((prev) => prev.filter((i) => i.id !== id)), [setItems]);

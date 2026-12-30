@@ -16,14 +16,14 @@ export default function useContextMenu() {
   useEffect(() => {
     if (!menu) return;
     const onDown = () => close();
-    const onKey = (e) => { if (e.key === 'Escape') close(); };
-    const onScroll = () => close();
+    // The menu itself may scroll on a short screen.
+    const onScroll = (e) => {
+      if (!e.target?.closest?.('[role="menu"]')) close();
+    };
     window.addEventListener('mousedown', onDown);
-    window.addEventListener('keydown', onKey);
     window.addEventListener('scroll', onScroll, true);
     return () => {
       window.removeEventListener('mousedown', onDown);
-      window.removeEventListener('keydown', onKey);
       window.removeEventListener('scroll', onScroll, true);
     };
   }, [menu, close]);

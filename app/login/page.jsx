@@ -3,9 +3,7 @@
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import toast from 'react-hot-toast';
-import { motion } from 'framer-motion';
-import { ExternalLink, Eye, EyeOff } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
@@ -62,9 +60,7 @@ export default function LoginPage() {
     });
 
     if (result?.error) {
-      const msg = 'Invalid credentials or authenticator code';
-      setError(msg);
-      toast.error(msg);
+      setError('Wrong username, password or code. Try again with a new code.');
       setOtp(['', '', '', '', '', '']);
       setProcessing(false);
     } else {
@@ -73,24 +69,11 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="relative min-h-screen flex items-center justify-center p-6 bg-canvas">
-      {/* Dotted background */}
-      <div
-        aria-hidden
-        className="pointer-events-none absolute inset-0"
-        style={{
-          backgroundImage: 'radial-gradient(rgba(255,255,255,0.06) 1px, transparent 1px)',
-          backgroundSize: '22px 22px',
-          maskImage: 'radial-gradient(ellipse at center, black 35%, transparent 80%)',
-          WebkitMaskImage: 'radial-gradient(ellipse at center, black 35%, transparent 80%)',
-        }}
-      />
-
-      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }} className="relative w-full max-w-sm">
-        <div className="flex flex-col items-center gap-3 mb-10">
-          <Image src={Logo} alt="R2 Drive" width={40} height={40} />
-          <h1 className="text-2xl font-semibold text-white">R2 Drive</h1>
-          <p className="text-sm text-ink-muted">Sign in to continue</p>
+    <main className="flex min-h-dvh items-center justify-center p-6">
+      <div className="w-full max-w-sm">
+        <div className="mb-8 flex flex-col items-center gap-3 text-center">
+          <Image src={Logo} alt="" width={40} height={40} priority />
+          <h1 className="text-2xl font-semibold">Sign in to R2 Drive</h1>
         </div>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
@@ -104,7 +87,8 @@ export default function LoginPage() {
               setUsername(e.target.value);
               if (error) setError('');
             }}
-            placeholder="ayush"
+            autoCapitalize="none"
+            spellCheck={false}
             disabled={processing}
           />
 
@@ -118,17 +102,15 @@ export default function LoginPage() {
               setPassword(e.target.value);
               if (error) setError('');
             }}
-            placeholder="••••••••"
             disabled={processing}
             suffix={
               <button
                 type="button"
                 onClick={() => setShowPassword((v) => !v)}
-                className="text-ink-faint hover:text-ink-muted transition"
-                tabIndex={-1}
+                className="btn btn-ghost btn-icon"
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
               >
-                {showPassword ? <EyeOff size={14} /> : <Eye size={14} />}
+                {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
               </button>
             }
           />
@@ -137,50 +119,35 @@ export default function LoginPage() {
           <OTPInput otp={otp} setOtp={setOtp} disabled={processing} setError={setError} onComplete={submitWhenReady} />
 
           {error && (
-            <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-xs text-red-400">
-              {error}
-            </motion.div>
+            <p role="alert" className="text-sm text-danger">{error}</p>
           )}
 
-          <motion.button
-            whileTap={{ scale: 0.98 }}
-            type="submit"
-            disabled={processing || !isFormValid}
-            className="w-full py-2.5 mt-2 rounded-md bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {processing ? (
-              <span className="inline-flex items-center gap-2">
-                <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin" />
-                Signing in…
-              </span>
-            ) : (
-              'Sign in'
-            )}
-          </motion.button>
+          <button type="submit" disabled={processing || !isFormValid} className="btn btn-primary mt-2 w-full">
+            {processing ? <><Loader2 aria-hidden className="animate-spin" /> Signing in…</> : 'Sign in'}
+          </button>
         </form>
 
-        <p className="mt-8 text-center text-xs text-ink-faint">
-          Cloudflare R2 · Next.js ·{' '}
+        <p className="mt-6 text-center">
           <Link
             href="/docs/api"
             target="_blank"
             rel="noopener noreferrer"
-            className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-1.5 text-ink-muted transition-colors hover:text-ink"
+            className="btn btn-ghost btn-sm"
           >
             API docs
-            <ExternalLink size={12} aria-hidden="true" />
+            <ExternalLink aria-hidden="true" />
             <span className="sr-only">(opens in a new tab)</span>
           </Link>
         </p>
-      </motion.div>
-    </div>
+      </div>
+    </main>
   );
 }
 
 function Input({ id, label, suffix, ...props }) {
   return (
     <div>
-      <label htmlFor={id} className="block text-sm font-medium text-ink mb-2">
+      <label htmlFor={id} className="field-label">
         {label}
       </label>
       <div className="relative">
@@ -188,9 +155,9 @@ function Input({ id, label, suffix, ...props }) {
           id={id}
           required
           {...props}
-          className={`w-full ${suffix ? 'pr-10' : 'pr-3'} pl-3 py-2.5 rounded-md bg-surface border border-line text-[15px] text-white placeholder:text-ink-faint focus:outline-none focus:ring-2 focus:ring-blue-600 focus:border-blue-600 transition disabled:opacity-60`}
+          className={`custom-input ${suffix ? 'pr-(--control)' : ''}`}
         />
-        {suffix && <span className="absolute right-2 top-1/2 -translate-y-1/2">{suffix}</span>}
+        {suffix && <span className="absolute inset-y-0 right-0">{suffix}</span>}
       </div>
     </div>
   );
@@ -271,13 +238,9 @@ function OTPInput({ otp, setOtp, disabled, setError, onComplete }) {
   };
 
   return (
-    <div className="space-y-2.5">
-      <div className="flex justify-between items-center px-0.5">
-        <label htmlFor="otp-0" className="block text-xs font-medium text-ink-faint uppercase tracking-wider">
-          Verification Code
-        </label>
-      </div>
-      <div className="flex gap-2 sm:gap-3 justify-between">
+    <fieldset>
+      <legend className="field-label">Code from your authenticator app</legend>
+      <div className="grid grid-cols-6 gap-2">
         {otp.map((data, index) => (
           <input
             key={index}
@@ -297,10 +260,10 @@ function OTPInput({ otp, setOtp, disabled, setError, onComplete }) {
             onKeyDown={(e) => handleKeyDown(e, index)}
             onPaste={(e) => handlePaste(e, index)}
             onFocus={(e) => e.target.select()}
-            className="w-10 h-11 sm:w-11 sm:h-12 text-center rounded-md bg-surface border border-line text-lg font-bold text-white focus:outline-none focus:ring-1 focus:ring-blue-500 focus:border-blue-500 transition-all disabled:opacity-50 placeholder:text-ink-faint"
+            className="custom-input px-0 text-center font-semibold"
           />
         ))}
       </div>
-    </div>
+    </fieldset>
   );
 }
