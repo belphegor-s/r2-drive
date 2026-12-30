@@ -2,10 +2,10 @@
 
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { motion } from 'framer-motion';
-import { ChevronRight, Eye, EyeOff } from 'lucide-react';
+import { ExternalLink, Eye, EyeOff } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
@@ -29,6 +29,21 @@ export default function LoginPage() {
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
+  const formRef = useRef(null);
+
+  // A rejected code is cleared, so put the cursor back for the next one. This
+  // waits for the commit because the boxes are disabled while signing in.
+  useEffect(() => {
+    if (error) document.getElementById('otp-0')?.focus();
+  }, [error]);
+
+  // Sign in as soon as the code is complete. Deferred a tick so state has caught
+  // up when a password manager fills every field at once.
+  const submitWhenReady = () => {
+    setTimeout(() => {
+      if (formRef.current?.checkValidity()) formRef.current.requestSubmit();
+    }, 0);
+  };
 
   const otpString = otp.join('');
   const isFormValid = username && password && otpString.length === 6;
@@ -50,6 +65,7 @@ export default function LoginPage() {
       const msg = 'Invalid credentials or authenticator code';
       setError(msg);
       toast.error(msg);
+      setOtp(['', '', '', '', '', '']);
       setProcessing(false);
     } else {
       router.push(redirectTarget());
@@ -77,7 +93,7 @@ export default function LoginPage() {
           <p className="text-sm text-ink-muted">Sign in to continue</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
           <Input
             id="username"
             label="Username"
@@ -118,7 +134,7 @@ export default function LoginPage() {
           />
 
           {/* OTP 6-Box Input Component */}
-          <OTPInput otp={otp} setOtp={setOtp} disabled={processing} setError={setError} />
+          <OTPInput otp={otp} setOtp={setOtp} disabled={processing} setError={setError} onComplete={submitWhenReady} />
 
           {error && (
             <motion.div initial={{ opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="text-xs text-red-400">
@@ -147,10 +163,13 @@ export default function LoginPage() {
           Cloudflare R2 · Next.js ·{' '}
           <Link
             href="/docs/api"
-            className="group -mx-1 inline-flex items-center gap-0.5 rounded px-1 py-1.5 text-ink-muted transition-colors hover:text-ink"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="-mx-1 inline-flex items-center gap-1 rounded px-1 py-1.5 text-ink-muted transition-colors hover:text-ink"
           >
             API docs
-            <ChevronRight size={14} aria-hidden="true" className="-mr-0.5 transition-transform group-hover:translate-x-0.5" />
+            <ExternalLink size={12} aria-hidden="true" />
+            <span className="sr-only">(opens in a new tab)</span>
           </Link>
         </p>
       </motion.div>
@@ -179,7 +198,7 @@ function Input({ id, label, suffix, ...props }) {
 
 const OTP_LENGTH = 6;
 
-function OTPInput({ otp, setOtp, disabled, setError }) {
+function OTPInput({ otp, setOtp, disabled, setError, onComplete }) {
   const focusBox = (index) => {
     const el = document.getElementById(`otp-${Math.max(0, Math.min(index, OTP_LENGTH - 1))}`);
     el?.focus();
@@ -210,6 +229,7 @@ function OTPInput({ otp, setOtp, disabled, setError }) {
     setOtp(next);
     setError('');
     focusBox(start + clean.length);
+    if (next.every(Boolean)) onComplete();
   };
 
   const handleChange = (value, index) => {
