@@ -31,6 +31,13 @@ export default function useMenu(open, onClose) {
       onClose();
       return;
     }
+    // Space presses a button natively, but not a link.
+    if (e.key === ' ' && document.activeElement?.matches('a[href]')) {
+      e.preventDefault();
+      e.stopPropagation();
+      document.activeElement.click();
+      return;
+    }
     const items = [...ref.current.querySelectorAll('[role^="menuitem"]:not(:disabled)')];
     const at = items.indexOf(document.activeElement);
     const to = { ArrowDown: at + 1, ArrowUp: at - 1, Home: 0, End: items.length - 1 }[e.key];

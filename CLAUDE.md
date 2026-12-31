@@ -253,6 +253,8 @@ plain window resize will not reveal mobile bugs.
 - **Z-order:** selection bar 40 · upload toasts 50 · mobile sidebar drawer 55 ·
   preview 60 / details sheet 60 · trash 65 · palette and shortcuts 70. The
   drawer must outrank the bar, or it paints underneath.
+- **Navbar** keeps the drive tabs in the exact center (equal side columns). Below
+  `md` the account actions fold into one menu button; add new ones there too.
 - **Details panel** is a side column at `lg+` and a bottom sheet below it, from
   one shared body. On touch it is opened from the context menu or the palette —
   the toolbar toggle is desktop-only.
