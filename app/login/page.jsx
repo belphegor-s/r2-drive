@@ -3,7 +3,7 @@
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Eye, EyeOff, Loader2 } from 'lucide-react';
 import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
@@ -24,21 +24,32 @@ function redirectTarget() {
   return raw;
 }
 
+const EMPTY_CODE = ['', '', '', '', '', ''];
+
 export default function LoginPage() {
+  const [step, setStep] = useState('password'); // then 'code'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  const [otp, setOtp] = useState(['', '', '', '', '', '']); // 6-digit OTP state
+  const [otp, setOtp] = useState(EMPTY_CODE);
   const [showPassword, setShowPassword] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [error, setError] = useState('');
   const router = useRouter();
   const formRef = useRef(null);
 
-  // A rejected code is cleared, so put the cursor back for the next one. This
-  // waits for the commit because the boxes are disabled while signing in.
+  // Ready for the code when its step opens, and again when a code is rejected and
+  // cleared. This waits for the commit: the boxes are disabled while signing in.
   useEffect(() => {
-    if (error) document.getElementById('otp-0')?.focus();
-  }, [error]);
+    if (step === 'code') document.getElementById('otp-0')?.focus();
+  }, [step, error]);
+
+  const goBack = () => {
+    setStep('password');
+    setOtp(EMPTY_CODE);
+    setError('');
+    // After the commit, when the field is visible again.
+    setTimeout(() => document.getElementById('password')?.focus(), 0);
+  };
 
   // Sign in as soon as the code is complete. Deferred a tick so state has caught
   // up when a password manager fills every field at once.
@@ -49,11 +60,17 @@ export default function LoginPage() {
   };
 
   const otpString = otp.join('');
-  const isFormValid = username && password && otpString.length === 6;
 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (processing) return;
+    // The password is checked together with the code, never on its own: confirming
+    // it here would tell an attacker when a guess was right.
+    if (step === 'password') {
+      setStep('code');
+      return;
+    }
+    if (otpString.length !== OTP_LENGTH) return;
     setProcessing(true);
     setError('');
 
@@ -62,11 +79,11 @@ export default function LoginPage() {
       username,
       password,
       otp: otpString, // Pass OTP to NextAuth
-    });
+    }).catch(() => ({ error: 'Unavailable' }));
 
     if (result?.error) {
       setError(ERRORS[result.error] || 'Wrong username, password or code. Try again with a new code.');
-      setOtp(['', '', '', '', '', '']);
+      setOtp(EMPTY_CODE);
       setProcessing(false);
     } else {
       router.push(redirectTarget());
@@ -78,58 +95,73 @@ export default function LoginPage() {
       <div className="w-full max-w-sm">
         <div className="mb-8 flex flex-col items-center gap-3 text-center">
           <Image src={Logo} alt="" width={40} height={40} priority />
-          <h1 className="text-2xl font-semibold">Sign in to R2 Drive</h1>
+          <h1 className="text-2xl font-semibold">{step === 'code' ? 'Enter your code' : 'Sign in to R2 Drive'}</h1>
+          {step === 'code' && (
+            <p className="max-w-full break-words text-sm text-ink-muted">Signing in as <span className="text-ink">{username}</span></p>
+          )}
         </div>
 
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
-          <Input
-            id="username"
-            label="Username"
-            type="text"
-            autoComplete="username"
-            value={username}
-            onChange={(e) => {
-              setUsername(e.target.value);
-              if (error) setError('');
-            }}
-            autoCapitalize="none"
-            spellCheck={false}
-            disabled={processing}
-          />
+          {/* Hidden rather than removed on the second step, so browsers and password
+              managers still see the whole login when it is submitted. */}
+          <div hidden={step !== 'password'} className="space-y-4">
+            <Input
+              id="username"
+              label="Username"
+              type="text"
+              autoComplete="username"
+              placeholder="Enter your username"
+              value={username}
+              onChange={(e) => {
+                setUsername(e.target.value);
+                if (error) setError('');
+              }}
+              autoCapitalize="none"
+              spellCheck={false}
+              disabled={processing}
+            />
 
-          <Input
-            id="password"
-            label="Password"
-            type={showPassword ? 'text' : 'password'}
-            autoComplete="current-password"
-            value={password}
-            onChange={(e) => {
-              setPassword(e.target.value);
-              if (error) setError('');
-            }}
-            disabled={processing}
-            suffix={
-              <button
-                type="button"
-                onClick={() => setShowPassword((v) => !v)}
-                className="btn btn-ghost btn-icon"
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
-              >
-                {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
-              </button>
-            }
-          />
+            <Input
+              id="password"
+              label="Password"
+              type={showPassword ? 'text' : 'password'}
+              autoComplete="current-password"
+              placeholder="Enter your password"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (error) setError('');
+              }}
+              disabled={processing}
+              suffix={
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((v) => !v)}
+                  className="btn btn-ghost btn-icon"
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                >
+                  {showPassword ? <EyeOff aria-hidden /> : <Eye aria-hidden />}
+                </button>
+              }
+            />
+          </div>
 
-          {/* OTP 6-Box Input Component */}
-          <OTPInput otp={otp} setOtp={setOtp} disabled={processing} setError={setError} onComplete={submitWhenReady} />
+          {step === 'code' && (
+            <OTPInput otp={otp} setOtp={setOtp} disabled={processing} setError={setError} onComplete={submitWhenReady} />
+          )}
 
           {error && (
             <p role="alert" className="text-sm text-danger">{error}</p>
           )}
 
-          <button type="submit" disabled={processing || !isFormValid} className="btn btn-primary mt-2 w-full">
-            {processing ? <><Loader2 aria-hidden className="animate-spin" /> Signing in…</> : 'Sign in'}
+          <button type="submit" disabled={processing || (step === 'code' && otpString.length !== OTP_LENGTH)} className="btn btn-primary mt-2 w-full">
+            {processing ? <><Loader2 aria-hidden className="animate-spin" /> Signing in…</> : step === 'code' ? 'Sign in' : 'Continue'}
           </button>
+          {step === 'code' && (
+            <button type="button" onClick={goBack} disabled={processing} className="btn btn-ghost w-full">
+              <ArrowLeft aria-hidden /> Back
+            </button>
+          )}
         </form>
 
         <p className="mt-6 text-center">
@@ -259,6 +291,7 @@ function OTPInput({ otp, setOtp, disabled, setError, onComplete }) {
             // race to autofill all six with the same full string.
             autoComplete={index === 0 ? 'one-time-code' : 'off'}
             aria-label={`Digit ${index + 1} of ${OTP_LENGTH}`}
+            placeholder="0"
             value={data}
             disabled={disabled}
             onChange={(e) => handleChange(e.target.value, index)}
