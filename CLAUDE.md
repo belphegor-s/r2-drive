@@ -44,7 +44,11 @@ KEY=$(grep '^INTERNAL_API_KEY' .env | cut -d= -f2-)
 curl -H "x-api-key: $KEY" localhost:3000/api/drive/public/list
 ```
 
-- `lib/loginGuard.js` limits login attempts (10 per IP per 15 minutes, and 10 wrong
+- Login is two requests. `POST /api/auth/callback/password` checks the password and sets
+  a signed, HttpOnly cookie valid for 5 minutes (`lib/loginStep.js`). NextAuth's
+  credentials callback then takes only the code, and refuses it without that cookie.
+  The cookie is never a session: nothing else may accept it.
+- `lib/loginGuard.js` limits password attempts (10 per IP per 15 minutes, and 10 wrong
   codes with the right password across all IPs) and makes each 2FA code single-use.
   Its state is in `_system/login/`. Delete that folder to lift a lockout. A login
   costs about three Class A operations.

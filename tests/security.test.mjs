@@ -4,6 +4,8 @@ import speakeasy from 'speakeasy';
 import { encode } from 'next-auth/jwt';
 import { objects, calls, store } from './fakeR2.mjs';
 import { authOptions } from '@/lib/auth';
+import { POST as passwordStep } from '@/app/api/auth/callback/password/route';
+import { STEP_SECONDS } from '@/lib/loginStep';
 import { MAX_ATTEMPTS, WINDOW_MS, networkOf } from '@/lib/loginGuard';
 import { safeEqual } from '@/lib/safeEqual';
 import { isInsideRoot } from '@/lib/r2/keys';
@@ -16,7 +18,17 @@ const GOOD = { username: 'admin', password: 'correct horse' };
 const { authorize } = authOptions.providers[0].options;
 const code = (offset = 0) => speakeasy.totp({ secret: TOTP_SECRET, encoding: 'base32', time: Math.floor(Date.now() / 1000) + offset });
 const wrongCode = () => ['000000', '111111', '222222', '333333'].find((c) => ![code(-30), code(), code(30)].includes(c));
-const login = (over = {}, ip = '198.51.100.1') => authorize({ ...GOOD, otp: code(), ...over }, { headers: { 'x-real-ip': ip } });
+const sendPassword = (over = {}, ip = '198.51.100.1') =>
+  passwordStep(new Request('http://localhost/api/auth/callback/password', { method: 'POST', headers: { 'x-real-ip': ip }, body: JSON.stringify({ ...GOOD, ...over }) }));
+const sendCode = (cookie, otp = code(), ip = '198.51.100.1') => authorize({ otp }, { headers: { 'x-real-ip': ip, cookie } });
+const cookieOf = (res) => res.headers.get('set-cookie')?.split(';')[0];
+// Both steps. Null for a wrong password or code, like `authorize`; throws when refused.
+async function login({ otp = code(), ...over } = {}, ip) {
+  const res = await sendPassword(over, ip);
+  if (res.status === 401) return null;
+  if (!res.ok) throw new Error((await res.json()).error);
+  return sendCode(cookieOf(res), otp, ip);
+}
 
 let clock = Date.parse('2027-01-01T00:00:00Z');
 beforeEach(() => {
@@ -32,7 +44,7 @@ test('login needs the username, password and code', async () => {
   assert.equal(await login({ username: 'x' }), null);
   assert.equal(await login({ password: 'x' }), null);
   assert.equal(await login({ otp: wrongCode() }), null);
-  assert.equal(await login({ otp: undefined }), null);
+  assert.equal(await login({ otp: '' }), null);
   assert.equal((await login()).id, '1');
 });
 
@@ -40,6 +52,41 @@ test('missing configuration refuses everyone', async () => {
   delete process.env.ADMIN_USERNAME;
   delete process.env.ADMIN_PASSWORD;
   await assert.rejects(login({ username: undefined, password: undefined }), { message: 'Unavailable' });
+});
+
+test('a code is refused without a correct password first', async () => {
+  const bad = await sendPassword({ password: 'x' });
+  assert.equal(bad.headers.get('set-cookie'), null);
+  const good = cookieOf(await sendPassword());
+  const [name, value] = good.split('=');
+  const [id, expires, signature] = value.split('.');
+  const before = calls.length;
+  for (const cookie of [undefined, '', `${name}=`, `${name}=a.b.c`, `${name}=${id}.${Number(expires) + 60_000}.${signature}`, `${name}=${value}.x`, `x${good}`]) {
+    await assert.rejects(sendCode(cookie), { message: 'Expired' });
+  }
+  // The old single request, with everything in it.
+  await assert.rejects(authorize({ ...GOOD, otp: code() }, { headers: {} }), { message: 'Expired' });
+  assert.equal(calls.length, before, 'refusing costs no R2 operations');
+  assert.ok(await sendCode(`other=1; ${good}`));
+});
+
+test('the code step expires, and ends when the credentials change', async () => {
+  const cookie = cookieOf(await sendPassword());
+  mock.timers.tick(STEP_SECONDS * 1000 - 1);
+  assert.equal(await sendCode(cookie, wrongCode()), null, 'still open');
+  mock.timers.tick(1);
+  await assert.rejects(sendCode(cookie), { message: 'Expired' });
+
+  const next = cookieOf(await sendPassword());
+  process.env.ADMIN_PASSWORD = 'changed';
+  await assert.rejects(sendCode(next), { message: 'Expired' });
+});
+
+test('the code step cookie is locked down', async () => {
+  process.env.NEXTAUTH_URL = 'https://drive.example';
+  const cookie = (await sendPassword()).headers.get('set-cookie');
+  delete process.env.NEXTAUTH_URL;
+  assert.match(cookie, /^__Host-login-step=[^;]+; Path=\/; Max-Age=300; HttpOnly; SameSite=Strict; Secure$/);
 });
 
 test('a code works once, even for simultaneous logins', async () => {

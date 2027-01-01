@@ -8,7 +8,10 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
 
+const WRONG_PASSWORD = 'Wrong username or password.';
+const WRONG_CODE = 'Wrong code. Wait for a new one, then try again.';
 const ERRORS = {
+  Expired: 'That took too long. Enter your password again.',
   RateLimited: 'Too many attempts. Wait 15 minutes, then try again.',
   Unavailable: 'Sign-in is not available right now. Try again in a minute.',
 };
@@ -28,6 +31,7 @@ const EMPTY_CODE = ['', '', '', '', '', ''];
 
 export default function LoginPage() {
   const [step, setStep] = useState('password'); // then 'code'
+  const [deadline, setDeadline] = useState(0); // when the code step expires
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [otp, setOtp] = useState(EMPTY_CODE);
@@ -43,13 +47,21 @@ export default function LoginPage() {
     if (step === 'code') document.getElementById('otp-0')?.focus();
   }, [step, error]);
 
-  const goBack = () => {
+  const backToPassword = (message = '') => {
     setStep('password');
+    setPassword('');
     setOtp(EMPTY_CODE);
-    setError('');
+    setError(message);
     // After the commit, when the field is visible again.
     setTimeout(() => document.getElementById('password')?.focus(), 0);
   };
+
+  // The server stops accepting codes at this point, so do not let one be typed in vain.
+  useEffect(() => {
+    if (step !== 'code' || processing) return undefined;
+    const timer = setTimeout(() => backToPassword(ERRORS.Expired), Math.max(0, deadline - Date.now()));
+    return () => clearTimeout(timer);
+  }, [step, processing, deadline]);
 
   // Sign in as soon as the code is complete. Deferred a tick so state has caught
   // up when a password manager fills every field at once.
@@ -61,33 +73,56 @@ export default function LoginPage() {
 
   const otpString = otp.join('');
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (processing) return;
-    // The password is checked together with the code, never on its own: confirming
-    // it here would tell an attacker when a guess was right.
-    if (step === 'password') {
-      setStep('code');
-      return;
+  const submitPassword = async () => {
+    setProcessing(true);
+    setError('');
+    const startedAt = Date.now();
+    try {
+      const res = await fetch('/api/auth/callback/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setDeadline(startedAt + data.expiresIn * 1000);
+        setStep('code');
+      } else {
+        setError(res.status === 401 ? WRONG_PASSWORD : ERRORS[data.error] || ERRORS.Unavailable);
+      }
+    } catch {
+      setError(ERRORS.Unavailable);
     }
+    setProcessing(false);
+  };
+
+  const submitCode = async () => {
     if (otpString.length !== OTP_LENGTH) return;
     setProcessing(true);
     setError('');
 
     const result = await signIn('credentials', {
       redirect: false,
-      username,
-      password,
-      otp: otpString, // Pass OTP to NextAuth
+      otp: otpString,
     }).catch(() => ({ error: 'Unavailable' }));
 
-    if (result?.error) {
-      setError(ERRORS[result.error] || 'Wrong username, password or code. Try again with a new code.');
+    if (result?.error === 'Expired') {
+      setProcessing(false);
+      backToPassword(ERRORS.Expired);
+    } else if (result?.error) {
+      setError(ERRORS[result.error] || WRONG_CODE);
       setOtp(EMPTY_CODE);
       setProcessing(false);
     } else {
       router.push(redirectTarget());
     }
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (processing) return;
+    if (step === 'password') submitPassword();
+    else submitCode();
   };
 
   return (
@@ -155,10 +190,10 @@ export default function LoginPage() {
           )}
 
           <button type="submit" disabled={processing || (step === 'code' && otpString.length !== OTP_LENGTH)} className="btn btn-primary mt-2 w-full">
-            {processing ? <><Loader2 aria-hidden className="animate-spin" /> Signing in…</> : step === 'code' ? 'Sign in' : 'Continue'}
+            {processing ? <><Loader2 aria-hidden className="animate-spin" /> {step === 'code' ? 'Signing in…' : 'Checking…'}</> : step === 'code' ? 'Sign in' : 'Continue'}
           </button>
           {step === 'code' && (
-            <button type="button" onClick={goBack} disabled={processing} className="btn btn-ghost w-full">
+            <button type="button" onClick={() => backToPassword()} disabled={processing} className="btn btn-ghost w-full">
               <ArrowLeft aria-hidden /> Back
             </button>
           )}
