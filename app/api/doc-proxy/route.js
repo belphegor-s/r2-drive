@@ -59,7 +59,7 @@ export async function GET(req) {
     if (contentType) headers.set('content-type', contentType);
     const contentLength = response.headers.get('content-length');
     if (contentLength) headers.set('content-length', contentLength);
-    headers.set('cache-control', `public, max-age=${TOKEN_TTL}`);
+    headers.set('cache-control', `private, max-age=${TOKEN_TTL}`);
 
     return new NextResponse(response.body, { headers });
   } catch (err) {

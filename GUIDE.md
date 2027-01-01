@@ -14,11 +14,11 @@ Put these in `.env` first:
 | Variable | Purpose |
 | --- | --- |
 | `NEXTAUTH_URL`, `NEXTAUTH_SECRET` | Site origin and session signing key |
-| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `TOTP_SECRET` | Your login. `node scripts/generate-totp.mjs` creates the 2FA secret. |
+| `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `TOTP_SECRET` | Your login. `node scripts/generate-totp.mjs` creates the 2FA secret. Changing any of them signs out every device. |
 | `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY` | R2 credentials |
 | `R2_BUCKET_NAME`, `R2_PUBLIC_BASE_URL` | Public bucket and its domain |
 | `R2_PRIVATE_BUCKET_NAME` | Private bucket. Keep public access off. |
-| `INTERNAL_API_KEY` | `x-api-key` for the app's own routes, not for `/api/v1` |
+| `INTERNAL_API_KEY` | `x-api-key` for the app's own routes, not for `/api/v1`. Full drive access, so prefer a scoped token. Leave it unset to turn it off. |
 | `RESEND_API_KEY` | Emails share links |
 
 ## API

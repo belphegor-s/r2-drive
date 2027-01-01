@@ -44,6 +44,16 @@ KEY=$(grep '^INTERNAL_API_KEY' .env | cut -d= -f2-)
 curl -H "x-api-key: $KEY" localhost:3000/api/drive/public/list
 ```
 
+- `lib/loginGuard.js` limits login attempts (10 per IP per 15 minutes, and 10 wrong
+  codes with the right password across all IPs) and makes each 2FA code single-use.
+  Its state is in `_system/login/`. Delete that folder to lift a lockout. A login
+  costs about three Class A operations.
+- Sessions last 7 days and carry a hash of the credentials, so changing the username,
+  password or `TOTP_SECRET` ends them all. So does changing `NEXTAUTH_SECRET`.
+- Compare secrets with `safeEqual`, never `===`.
+- Any route that takes a key must check it with `isInsideRoot` or `ensureRootPrefixed`:
+  `_system/` shares the private bucket.
+
 Every route guards with `requireAuthAndScope(req, scopeName)` (or `requireAuth`
 for scope-less routes like `/api/drive/usage`). Never add a route without one.
 
@@ -168,8 +178,8 @@ complements (tested). The root layout awaits `connection()` so no page is
 prerendered; a static page has no nonce and its scripts are blocked. An inline
 `<script>` needs the nonce too. Never add `unsafe-inline` to `script-src`.
 
-**Presigned PUTs must be signed with `content-type`** and the client must send
-the identical header, or R2 returns 403. Flexible checksums are disabled in
+**Presigned PUTs are signed with `content-type` and `content-length`** and the
+client must send exactly those, or R2 returns 403. Flexible checksums are disabled in
 `client.js` for the same reason.
 
 **`usePersistentState` adopts localStorage in an effect**, not during render —

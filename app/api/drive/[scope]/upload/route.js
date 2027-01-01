@@ -4,7 +4,7 @@ import Busboy from 'busboy';
 import { Readable } from 'stream';
 import { requireAuthAndScope } from '@/lib/r2/guard';
 import { r2Client } from '@/lib/r2/client';
-import { normalizePrefix, uuidPrefixedFilename, safeSegment, ensureRootPrefixed } from '@/lib/r2/keys';
+import { normalizePrefix, uuidPrefixedFilename, safeSegment, ensureRootPrefixed, isReservedRelPath } from '@/lib/r2/keys';
 
 const MAX_FILE_SIZE = 100 * 1024 * 1024;
 
@@ -56,6 +56,9 @@ export async function POST(req, { params }) {
 
         const cleanedBase = normalizePrefix(basePrefix);
         const folderRel = [cleanedBase, subFolder].filter(Boolean).join('/');
+        if (isReservedRelPath(folderRel)) {
+          return resolve(NextResponse.json({ error: 'That location is reserved' }, { status: 400 }));
+        }
         const folderAbs = folderRel ? `${scope.rootPrefix}/${folderRel}` : scope.rootPrefix;
         const key = `${folderAbs}/${uuidPrefixedFilename(filename)}`;
         ensureRootPrefixed(key, scope.rootPrefix);

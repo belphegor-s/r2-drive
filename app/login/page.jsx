@@ -8,6 +8,11 @@ import Image from 'next/image';
 import Link from 'next/link';
 import Logo from '@/assets/logo/logo.svg';
 
+const ERRORS = {
+  RateLimited: 'Too many attempts. Wait 15 minutes, then try again.',
+  Unavailable: 'Sign-in is not available right now. Try again in a minute.',
+};
+
 // Where to land after sign-in. Read from the querystring at submit time rather
 // than through `useSearchParams`, which would force this page under Suspense.
 // Only same-origin drive paths are honoured, so `next` cannot bounce elsewhere.
@@ -60,7 +65,7 @@ export default function LoginPage() {
     });
 
     if (result?.error) {
-      setError('Wrong username, password or code. Try again with a new code.');
+      setError(ERRORS[result.error] || 'Wrong username, password or code. Try again with a new code.');
       setOtp(['', '', '', '', '', '']);
       setProcessing(false);
     } else {

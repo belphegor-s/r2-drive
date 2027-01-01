@@ -8,6 +8,9 @@ const root = pathToFileURL(`${process.cwd()}/`);
 
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === 'next-auth/providers/credentials' && context.conditions.includes('import')) {
+      return next(new URL('tests/credentialsProvider.mjs', root).href, context);
+    }
     const base = specifier.startsWith('@/') ? new URL(specifier.slice(2), root) : /^\.\.?\//.test(specifier) && context.parentURL ? new URL(specifier, context.parentURL) : null;
     if (base && !base.href.includes('/node_modules/')) {
       const file = fileURLToPath(base);

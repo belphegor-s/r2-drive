@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
-import { PutObjectCommand, ListObjectsV2Command, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { PutObjectCommand, ListObjectsV2Command } from '@aws-sdk/client-s3';
 import Busboy from 'busboy';
 import { Readable } from 'stream';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
 import { r2Client, isValidApiKey } from '@/lib/r2/client';
-import { uuidPrefixedFilename } from '@/lib/r2/keys';
+import { uuidPrefixedFilename, isInsideRoot, isTrashKey } from '@/lib/r2/keys';
+import { trashKeys } from '@/lib/r2/trash';
+import { invalidateUsageCache } from '@/lib/r2/usage';
 
 export { r2Client, isValidApiKey };
 
@@ -112,13 +114,19 @@ export async function DELETE(req) {
   if (!session && !isValidApiKey(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
-  const { key } = await req.json();
+  const { key } = await req.json().catch(() => ({}));
   if (!key) return NextResponse.json({ error: 'File key is required' }, { status: 400 });
+  // Without this a caller could delete anything in the bucket, API tokens included.
+  if (!isInsideRoot(key, SCOPE.rootPrefix) || isTrashKey(key, SCOPE.rootPrefix)) {
+    return NextResponse.json({ error: 'Invalid key' }, { status: 400 });
+  }
 
   try {
-    await r2Client.send(new DeleteObjectCommand({ Bucket: SCOPE.bucket, Key: key }));
+    await trashKeys({ bucket: SCOPE.bucket, rootPrefix: SCOPE.rootPrefix, keys: [key] });
+    invalidateUsageCache();
     return NextResponse.json({ message: 'File deleted successfully' });
   } catch (error) {
+    if (error?.name === 'NoSuchKey') return NextResponse.json({ error: 'File not found' }, { status: 404 });
     console.error('Error deleting file:', error);
     return new NextResponse('Failed to delete file', { status: 500 });
   }
