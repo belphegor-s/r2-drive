@@ -7,7 +7,7 @@ import { isInsideRoot } from '@/lib/r2/keys';
 import { resolveScope } from '@/lib/r2/scope';
 import { Resend } from 'resend';
 import { formatFileName } from '@/utils/formatFileName';
-import { escapeHtml } from '@/utils/escapeHtml';
+import { shareLinkEmail } from '@/lib/email/shareLink';
 
 const resend = new Resend(process.env.RESEND_API_KEY);
 const fromEmail = 'Ayush Sharma <hello@ayushsharma.me>';
@@ -18,13 +18,6 @@ const MAX_EXPIRY = 604800; // 7 days (instead of 3600 = 1 hour)
 function isValidEmail(email) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
-
-const formatDuration = (seconds) => {
-  if (seconds < 60) return `${seconds} second${seconds !== 1 ? 's' : ''}`;
-  if (seconds < 3600) return `${Math.floor(seconds / 60)} minute${Math.floor(seconds / 60) !== 1 ? 's' : ''}`;
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)} hour${Math.floor(seconds / 3600) !== 1 ? 's' : ''}`;
-  return `${Math.floor(seconds / 86400)} day${Math.floor(seconds / 86400) !== 1 ? 's' : ''}`;
-};
 
 export async function POST(req) {
   const { error: authError } = await requireAuth(req);
@@ -69,35 +62,19 @@ export async function POST(req) {
       const { data, error } = await resend.emails.send({
         from: fromEmail,
         to: emails,
-        subject: `Your Secure Download Link for "${fileName.replace(/\p{C}/gu, '')}"`,
-        html: `
-          <div style="font-family: sans-serif; color: #333; padding: 20px;">
-            <h2>🔐 Here's your secure file link</h2>
-            <p>You requested access to the file <strong>${escapeHtml(fileName)}</strong>.</p>
-            <p>
-              This link will expire in <strong>${formatDuration(expiry)}</strong>.
-            </p>
-            <p>
-              <a href="${escapeHtml(url)}" style="display:inline-block;padding:10px 15px;background-color:#2563eb;color:white;text-decoration:none;border-radius:5px;margin-top:10px;">
-                Download File
-              </a>
-            </p>
-            <p style="font-size: 0.875rem; color: #666;">
-              If you did not request this, you can ignore this email.
-            </p>
-          </div>
-        `,
+        ...shareLinkEmail({ fileName, url, expiry }),
       });
 
       if (error) {
         console.error('Resend Error:', error);
-        return NextResponse.json({ error: 'Failed to send email', details: error.message, url });
+        // The link itself is fine, so return it and let the dialog report the email.
+        return NextResponse.json({ url, emailError: 'The email was not sent. Copy the link and share it yourself.' });
       }
 
       console.log('Resend Success:', data);
     }
 
-    return NextResponse.json({ url, ...(emails && { message: `Your download link has been sent to ${emails.join(', ')}.` }) });
+    return NextResponse.json({ url, ...(emails?.length > 0 && { message: `Your download link has been sent to ${emails.join(', ')}.` }) });
   } catch (err) {
     console.error(err);
     return NextResponse.json({ message: 'Failed to generate URL' }, { status: 500 });

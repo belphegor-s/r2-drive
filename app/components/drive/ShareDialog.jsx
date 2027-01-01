@@ -81,7 +81,8 @@ export default function ShareDialog({ open, fileKey, onClose }) {
       if (!res.ok) throw new Error(data.message || 'Failed');
       setGeneratedLink(data.url);
       await copyToClipboard(data.url);
-      toast.success(data?.message || 'Pre-signed URL generated', { duration: 5000 });
+      if (data.emailError) toast.error(data.emailError, { duration: 8000 });
+      else toast.success(data.message || 'Pre-signed URL generated', { duration: 5000 });
     } catch (err) {
       toast.error(err.message || 'Failed to generate');
     } finally {

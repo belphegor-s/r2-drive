@@ -9,6 +9,7 @@ import { safeEqual } from '@/lib/safeEqual';
 import { isInsideRoot } from '@/lib/r2/keys';
 import { isValidApiKey } from '@/lib/r2/client';
 import { escapeHtml } from '@/utils/escapeHtml';
+import { formatDuration, shareLinkEmail } from '@/lib/email/shareLink';
 
 const TOTP_SECRET = 'JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP';
 const GOOD = { username: 'admin', password: 'correct horse' };
@@ -106,3 +107,14 @@ test('keys cannot leave the drive root', () => {
 });
 
 test('email text is escaped', () => assert.equal(escapeHtml(`<a href="x">'&`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;'));
+
+test('share email: escaped HTML, plain text and a clear expiry', () => {
+  const url = 'https://r2.example/f?a=1&b=2';
+  const mail = shareLinkEmail({ fileName: '<b>x</b>\r\n.pdf', url, expiry: 5400, now: Date.parse('2027-01-01T09:00:00Z') });
+  assert.doesNotMatch(mail.html, /<b>/);
+  assert.match(mail.html, /href="https:\/\/r2\.example\/f\?a=1&amp;b=2"/);
+  assert.doesNotMatch(mail.subject, /[\r\n]/);
+  assert.ok(mail.text.includes(url));
+  assert.match(mail.text, /expires in 1 hour 30 minutes \(1 Jan, 10:30 UTC\)/);
+  assert.deepEqual([30, 60, 604800, 90061].map(formatDuration), ['30 seconds', '1 minute', '7 days', '1 day 1 hour']);
+});
