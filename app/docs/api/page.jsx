@@ -11,7 +11,6 @@ import { openapi } from '@/lib/api/openapi';
 import { ERRORS } from '@/lib/api/errors';
 import { API_BASE_URL, LIMITS } from '@/lib/api/config';
 
-export const dynamic = 'force-static';
 export const metadata = { title: 'API docs', description: 'Upload files to private storage from any script.' };
 
 const SITE = API_BASE_URL.replace('/api/v1', '');

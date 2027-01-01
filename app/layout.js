@@ -1,3 +1,4 @@
+import { connection } from 'next/server';
 import { Inter } from 'next/font/google';
 import './globals.css';
 import { Toaster } from 'react-hot-toast';
@@ -33,7 +34,11 @@ export const viewport = {
   colorScheme: 'dark',
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  // Render every page per request: a prerendered one cannot carry the CSP nonce, so
+  // the browser would block its scripts.
+  await connection();
+
   return (
     <html lang="en">
       <body className={inter.className}>

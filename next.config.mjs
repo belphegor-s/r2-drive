@@ -1,30 +1,21 @@
+import { buildCsp } from './lib/csp.mjs';
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   poweredByHeader: false,
+  // /docs/api reads this file when it renders, and public/ is not in the function bundle.
+  outputFileTracingIncludes: { '/docs/api': ['./public/r2-upload.sh'] },
   async headers() {
     return [
       {
+        // Everything that is not a page. Pages get a nonce policy in middleware.js,
+        // whose matcher must stay the exact complement of this.
+        source: '/(api/.*|_next/.*|.*\\.[^/]*)',
+        headers: [{ key: 'Content-Security-Policy', value: buildCsp() }],
+      },
+      {
         source: '/(.*)',
         headers: [
-          {
-            key: 'Content-Security-Policy',
-            value: `
-              default-src 'self';
-              script-src 'self' 'unsafe-inline' 'unsafe-eval' https://va.vercel-scripts.com;
-              style-src 'self' 'unsafe-inline';
-              img-src 'self' blob: data: storage.procd.cc *.r2.cloudflarestorage.com;
-              font-src 'self' data:;
-              worker-src 'self' blob:;
-              connect-src 'self' storage.procd.cc *.r2.cloudflarestorage.com https://vitals.vercel-insights.com;
-              frame-src 'self' storage.procd.cc *.r2.cloudflarestorage.com docs.google.com;
-              media-src 'self' storage.procd.cc *.r2.cloudflarestorage.com;
-              object-src 'none';
-              frame-ancestors 'none';
-              upgrade-insecure-requests;
-            `
-              .replace(/\s{2,}/g, ' ')
-              .trim(),
-          },
           {
             key: 'Strict-Transport-Security',
             value: 'max-age=63072000; includeSubDomains; preload',

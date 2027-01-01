@@ -119,7 +119,7 @@ Token-authenticated uploads into the private bucket, for scripts. Code is in
 - Each call costs one Class A and one or more Class B operations.
 - `lib/api/openapi.js` feeds both `/api/v1/openapi.json` and `/docs/api`. Update it
   with any behaviour change; a test compares it to the routes.
-- Docs code is coloured by Shiki at build time (`lib/highlight.js`). Never import it
+- Docs code is coloured by Shiki on the server and memoised (`lib/highlight.js`). Never import it
   from a client component; it would ship the grammars to the browser.
 - Copying an object (trash restore, rename, move) drops its stored SHA-256.
 - Never log error messages, headers or URLs from these routes.
@@ -160,6 +160,13 @@ their HTML5 `onDragStart` works; a motion element would swallow it.
 `@layer components` on purpose. Unlayered CSS beats every layer, so an unlayered
 `.custom-input { padding }` would silently defeat `class="custom-input pl-9"`.
 Keep new component classes inside that layer.
+
+**Every page needs a CSP nonce.** `lib/csp.mjs` builds the policy. `middleware.js`
+sends a fresh nonce with each page; `next.config.mjs` sends a policy that allows no
+scripts with API routes and files. Their two path patterns must stay exact
+complements (tested). The root layout awaits `connection()` so no page is
+prerendered; a static page has no nonce and its scripts are blocked. An inline
+`<script>` needs the nonce too. Never add `unsafe-inline` to `script-src`.
 
 **Presigned PUTs must be signed with `content-type`** and the client must send
 the identical header, or R2 returns 403. Flexible checksums are disabled in
