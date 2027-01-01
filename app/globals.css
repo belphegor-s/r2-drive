@@ -207,6 +207,37 @@ html:has([data-smooth-scroll]) {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 30%, transparent);
 }
 
+/* The Select component: a button that looks like a field, and its list. */
+.select-trigger {
+  @apply flex cursor-pointer select-none items-center gap-2;
+}
+
+.select-trigger:hover:not(:disabled) {
+  background-color: var(--color-hover);
+}
+
+.select-list {
+  @apply fixed inset-auto w-max max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl p-1;
+  color: var(--color-ink);
+  animation: fade-in 0.12s var(--ease-out-soft);
+}
+
+.select-option {
+  @apply flex cursor-pointer select-none items-center gap-2 rounded-md py-1 pl-2 pr-4 text-sm;
+  min-height: max(2rem, var(--control-sm));
+  /* Shows up only in forced-colors mode, where backgrounds do not. */
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+}
+
+.select-option:not([data-active]) {
+  outline: none;
+}
+
+.select-option[data-active] {
+  background-color: var(--color-hover);
+}
+
 .field-label {
   @apply mb-1.5 block text-sm font-medium;
 }
@@ -285,6 +316,23 @@ html:has([data-smooth-scroll]) {
   background-color: color-mix(in srgb, var(--color-accent) 18%, transparent);
   border-color: color-mix(in srgb, var(--color-accent) 50%, transparent);
   color: var(--color-accent-ink);
+}
+
+/* Opens the command palette, but reads as the search field people look for. */
+.search-trigger {
+  @apply flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-full border border-transparent px-4 text-sm transition-colors sm:max-w-2xl;
+  height: var(--control);
+  background-color: var(--color-raised);
+  color: var(--color-ink-muted);
+}
+
+.search-trigger:hover {
+  background-color: var(--color-hover);
+  color: var(--color-ink);
+}
+
+.search-trigger > svg {
+  @apply size-4 shrink-0;
 }
 
 /* A joined set of either/or choices, the same height as a button. */

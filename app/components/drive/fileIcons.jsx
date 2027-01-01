@@ -19,7 +19,7 @@ export function FileTypeIcon({ name, mime, size = 18, className = '' }) {
 }
 
 export function FolderIcon({ size = 18, className = '' }) {
-  return <Folder size={size} className={`${className} text-amber-300 shrink-0`} fill="currentColor" fillOpacity={0.18} />;
+  return <Folder size={size} className={`${className} text-amber-300 shrink-0`} fill="currentColor" fillOpacity={0.9} />;
 }
 
 export { FileText };

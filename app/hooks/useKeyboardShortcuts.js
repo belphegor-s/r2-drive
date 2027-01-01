@@ -6,7 +6,7 @@ import { SHORTCUTS, getShortcut, matches } from '@/app/lib/shortcuts';
 function isEditingTarget(target) {
   if (!target) return false;
   const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable || target.getAttribute?.('role') === 'combobox';
 }
 
 // Enter and Space already mean "press this" on a focused control. Taking them

@@ -201,26 +201,24 @@ handler keyed by its `id` in `DrivePage`. A binding with no handler is inert.
   combo names `shift` explicitly. That is why `helpAlt` (`shift+/`) is listed
   before `search` (`/`) — order decides the match.
 
-## Grid thumbnails
+## Thumbnails
 
-Tiles show real content for PDFs (first page) and for images the browser cannot
-cache by URL.
+Grid tiles, the details panel and the preview filmstrip show real content for
+images and PDFs (first page), all through `useThumbnail(file, scope)`. List rows
+do not, so list view never downloads originals.
 
-Which path a tile takes:
-
-| Tile | Source |
+| File | Source |
 | --- | --- |
-| Public image | its stable CDN URL, straight into `<img>` |
-| Private image | fetched, downscaled to a JPEG, stored in IndexedDB |
-| PDF (either scope) | page 1 rendered by pdf.js, stored in IndexedDB |
+| Image or PDF | downscaled once to a small JPEG, stored in IndexedDB |
+| Public image ≤ 64 KB, or SVG/HEIC/AVIF | its CDN URL, straight into `<img>` |
+| Public image that fails to render (CORS) | falls back to its CDN URL |
 
-**Why private images cannot just use their URL:** a presigned URL carries a
-different query string on every request, so the browser HTTP cache never hits and
-the full original is re-fetched on every visit. Re-encoding once turned ~4.8 MB
-of originals into ~69 KB of thumbnails in a real folder — a revisit now downloads
-nothing at all.
+**Why not just use the URL:** a presigned URL carries a different query string on
+every request, so the browser HTTP cache never hits and the full original is
+re-fetched on every visit. Public URLs do cache, but the first visit still pulled
+and decoded every full-size photo. Revisiting a folder now downloads no originals.
 
-- `app/lib/thumbs.js` — shared constants, the 2-job concurrency queue, and the
+- `app/lib/thumbs.js` — shared constants, the 3-job concurrency queue, and the
   canvas helpers (opaque white fill, so transparent PNGs and PDF pages do not
   composite onto black).
 - `app/lib/pdfThumb.js` — lazy `import('pdfjs-dist')` (~350 KB; it must stay
@@ -228,8 +226,9 @@ nothing at all.
 - `app/lib/imageThumb.js` — `createImageBitmap` → canvas. SVG/HEIC/AVIF are
   declared unrenderable and keep the icon.
 - `app/lib/thumbStore.js` — IndexedDB cache keyed by object key and validated
-  against byte size. **This is what makes the feature affordable.** Never bypass it.
-- `app/hooks/useThumbnail.js` — one hook for both kinds. Starts only when the tile
+  against byte size. Holds Blobs, evicts the least recently seen past 2000.
+  **This is what makes the feature affordable.** Never bypass it.
+- `app/hooks/useThumbnail.js` — one hook for every kind. Starts only when the tile
   is within 300px of the viewport, signs a URL on demand for the private scope
   (signing is local to the server and costs no R2 operation), and remembers
   failures for the session.
@@ -266,8 +265,9 @@ plain window resize will not reveal mobile bugs.
 - **Folder upload is desktop-only** — mobile Safari and Android Chrome do not
   implement `webkitdirectory`. Both the toolbar button and the palette command
   are gated (`useMediaQuery('(min-width: 640px)')`).
-- Grid thumbs are `aspect-[4/3]` below `sm` and square above; two columns of
-  square tiles leave barely two rows on a phone.
+- **A tap opens** on touch until something is selected, then taps select. The type
+  icon (grid) or checkbox (list) selects on any device. With a mouse, click selects
+  and double-click opens.
 - An `xs` breakpoint (26rem) exists for rows that are dense on small phones.
 
 ## Operation budget
@@ -282,8 +282,8 @@ Class A operations are the scarce resource; a LIST costs one per 1000 objects.
 - Search is a full prefix LIST, capped at 500 results. The command palette is the
   only search surface (there is no search bar); it debounces 220 ms and refuses
   queries shorter than 2 characters.
-- Thumbnails in the grid reuse the public URL. Private-scope thumbnails would
-  need one presign each, so they are deliberately not rendered.
+- A thumbnail costs one Class B read the first time a browser sees the file, then
+  nothing. Presigning is local and free.
 
 ## Cloudflare API token (optional)
 
@@ -313,9 +313,13 @@ zone read, so `usage.source` is `"s3"` today:
   Toggles are styled by `aria-pressed`, current links by `aria-current`.
 - White text goes only on `accent-fill` / `danger-fill`; blue text is `accent-ink`.
   `accent` itself is for lines and rings and fails contrast behind text.
+- Dropdowns go through `Select` (`app/components/Select.jsx`), never a native
+  `<select>`. It keeps the native keyboard habits and opens in the top layer.
 - Dialogs go through `Modal` (or `useDialog`) and menus through `useMenu`. They own
   focus trap, focus return, Escape and arrow keys. Load new dialogs with `lazyDialog`.
-- The file listing is one Tab stop; arrow keys move real focus between items.
+- The file listing is one Tab stop; arrow keys move real focus between items. Up
+  and down measure the page (`app/lib/itemNav.js`), as the folder and file
+  sections are separate grids.
 - The app is dark-only. Tokens make a light theme feasible later, but components
   are not yet audited for it.
 - Destructive actions default to reversible: delete means trash, with an Undo

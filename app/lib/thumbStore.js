@@ -1,18 +1,22 @@
 // Persistent thumbnail cache (IndexedDB).
 //
-// Rendering a PDF thumbnail costs a full download plus CPU, so the result has to
-// survive reloads — otherwise every visit to a folder re-downloads every PDF and
+// Rendering a thumbnail costs a full download plus CPU, so the result has to
+// survive reloads — otherwise every visit to a folder re-downloads its files and
 // burns Class B operations for nothing.
 //
 // Entries are keyed by object key and validated against the object's size, which
 // changes whenever the file is replaced. Keys carry a UUID, so a rename or move
 // produces a new key and simply misses the cache.
+//
+// `at` is the last time an entry was used, so pruning drops what has gone unseen
+// the longest rather than what happened to be rendered first.
 
 const DB_NAME = 'r2drive-thumbs';
 const STORE = 'thumbs';
 const DB_VERSION = 1;
-const MAX_ENTRIES = 400;
-const MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000; // 60 days
+const MAX_ENTRIES = 2000; // ~15 KB each, so about 30 MB at the very most
+const MAX_AGE_MS = 60 * 24 * 60 * 60 * 1000; // 60 days unseen
+const TOUCH_AFTER_MS = 24 * 60 * 60 * 1000; // at most one write per entry per day
 
 let dbPromise = null;
 
@@ -47,6 +51,18 @@ function tx(db, mode) {
   return db.transaction(STORE, mode).objectStore(STORE);
 }
 
+function write(db, row) {
+  try {
+    tx(db, 'readwrite').put(row);
+  } catch {
+    // quota or a closed connection — the thumbnail just won't persist
+  }
+}
+
+/**
+ * The cached thumbnail, or null.
+ * @returns {Promise<Blob|string|null>} a string is a data URL stored by an older version
+ */
 export async function getThumb(key, size) {
   const db = await openDb();
   if (!db) return null;
@@ -64,25 +80,21 @@ export async function getThumb(key, size) {
       if (!row) return resolve(null);
       // Same key but different byte length means the object was replaced.
       if (size != null && row.size != null && row.size !== size) return resolve(null);
-      if (Date.now() - (row.at || 0) > MAX_AGE_MS) return resolve(null);
-      resolve(row.dataUrl || null);
+      const unseen = Date.now() - (row.at || 0);
+      if (unseen > MAX_AGE_MS) return resolve(null);
+      if (unseen > TOUCH_AFTER_MS) write(db, { ...row, at: Date.now() });
+      resolve(row.blob || row.dataUrl || null);
     };
     req.onerror = () => resolve(null);
   });
 }
 
-export async function putThumb(key, size, dataUrl) {
+export async function putThumb(key, size, blob) {
   const db = await openDb();
-  if (!db) return;
-
-  try {
-    tx(db, 'readwrite').put({ key, size, dataUrl, at: Date.now() });
-  } catch {
-    // quota or a closed connection — the thumbnail just won't persist
-  }
+  if (db) write(db, { key, size, blob, at: Date.now() });
 }
 
-/** Drop the oldest entries once the store grows past MAX_ENTRIES. */
+/** Drop the least recently used entries once the store grows past MAX_ENTRIES. */
 export async function pruneThumbs() {
   const db = await openDb();
   if (!db) return;

@@ -7,6 +7,7 @@ import { formatDistanceToNow, format } from 'date-fns';
 import { BookOpen, KeyRound, Plus, TriangleAlert } from 'lucide-react';
 import Navbar from '@/app/components/Navbar';
 import Modal from '@/app/components/Modal';
+import Select from '@/app/components/Select';
 import ConfirmDialog from '@/app/components/drive/ConfirmDialog';
 import CopyButton from '@/app/components/docs/CopyButton';
 import { tokenApi } from '@/app/lib/driveClient';
@@ -86,12 +87,10 @@ function CreateForm({ onCreated, onCancel }) {
         </div>
       </fieldset>
 
-      <label className="block text-sm">
-        <span className="field-label">Expires</span>
-        <select className="custom-input" value={expiry} onChange={(e) => setExpiry(e.target.value)}>
-          {EXPIRY.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      </label>
+      <div>
+        <label htmlFor="token-expiry" className="field-label">Expires</label>
+        <Select id="token-expiry" value={expiry} options={EXPIRY} onChange={setExpiry} />
+      </div>
 
       {error && <p role="alert" className="text-sm text-danger">{error}</p>}
 

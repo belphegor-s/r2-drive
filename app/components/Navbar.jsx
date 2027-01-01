@@ -5,7 +5,7 @@ import { signOut } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Globe, KeyRound, Lock, LogOut, Keyboard, Menu } from 'lucide-react';
+import { Globe, KeyRound, Lock, LogOut, Keyboard, CircleUserRound } from 'lucide-react';
 import useMenu from '@/app/hooks/useMenu';
 import Logo from '@/assets/logo/logo.svg';
 
@@ -34,7 +34,7 @@ function AccountMenu({ isTokens }) {
   return (
     <div ref={wrapRef} className="relative md:hidden">
       <button type="button" onClick={() => setOpen((v) => !v)} className="btn btn-neutral btn-icon" title="Account menu" aria-label="Account menu" aria-haspopup="menu" aria-expanded={open}>
-        <Menu aria-hidden />
+        <CircleUserRound aria-hidden />
       </button>
       {open && (
         <div {...menuProps} aria-label="Account menu" className="menu overlay absolute right-0 top-full mt-2 min-w-44 rounded-xl">

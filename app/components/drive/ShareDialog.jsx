@@ -4,11 +4,32 @@ import { useEffect, useState } from 'react';
 import toast from 'react-hot-toast';
 import { Plus, X } from 'lucide-react';
 import Modal from '@/app/components/Modal';
+import Select from '@/app/components/Select';
 import CopyButton from '@/app/components/docs/CopyButton';
 import copyToClipboard from '@/utils/copyToClipboard';
 
 const MULTIPLIERS = { seconds: 1, minutes: 60, hours: 3600, days: 86400 };
 const MAX_EXPIRY = 604800; // 7 days
+
+const EXPIRY_OPTIONS = [
+  { value: 30, label: '30 seconds' },
+  { value: 60, label: '1 minute' },
+  { value: 120, label: '2 minutes' },
+  { value: 300, label: '5 minutes' },
+  { value: 600, label: '10 minutes' },
+  { value: 900, label: '15 minutes' },
+  { value: 1800, label: '30 minutes' },
+  { value: 2700, label: '45 minutes' },
+  { value: 3600, label: '1 hour' },
+  { value: 'custom', label: 'Custom' },
+];
+
+const UNIT_OPTIONS = [
+  { value: 'seconds', label: 'Seconds' },
+  { value: 'minutes', label: 'Minutes' },
+  { value: 'hours', label: 'Hours' },
+  { value: 'days', label: 'Days' },
+];
 
 export default function ShareDialog({ open, fileKey, onClose }) {
   const [expiry, setExpiry] = useState(30);
@@ -103,25 +124,7 @@ export default function ShareDialog({ open, fileKey, onClose }) {
 
         <div>
           <label htmlFor="share-expiry" className="field-label">Expires after</label>
-          <select
-            id="share-expiry"
-            data-autofocus
-            value={expiry}
-            onChange={(e) => setExpiry(e.target.value === 'custom' ? 'custom' : Number(e.target.value))}
-            className="custom-input"
-            disabled={generating}
-          >
-            <option value={30}>30 seconds</option>
-            <option value={60}>1 minute</option>
-            <option value={120}>2 minutes</option>
-            <option value={300}>5 minutes</option>
-            <option value={600}>10 minutes</option>
-            <option value={900}>15 minutes</option>
-            <option value={1800}>30 minutes</option>
-            <option value={2700}>45 minutes</option>
-            <option value={3600}>1 hour</option>
-            <option value="custom">Custom</option>
-          </select>
+          <Select id="share-expiry" data-autofocus value={expiry} options={EXPIRY_OPTIONS} onChange={setExpiry} disabled={generating} />
           {expiry === 'custom' && (
             <div className="mt-2 grid grid-cols-2 gap-2">
               <input
@@ -135,12 +138,7 @@ export default function ShareDialog({ open, fileKey, onClose }) {
                 className="custom-input"
                 disabled={generating}
               />
-              <select value={customExpiryUnit} onChange={(e) => setCustomExpiryUnit(e.target.value)} aria-label="Unit" className="custom-input" disabled={generating}>
-                <option value="seconds">Seconds</option>
-                <option value="minutes">Minutes</option>
-                <option value="hours">Hours</option>
-                <option value="days">Days</option>
-              </select>
+              <Select aria-label="Unit" value={customExpiryUnit} options={UNIT_OPTIONS} onChange={setCustomExpiryUnit} disabled={generating} />
             </div>
           )}
           {expiryDisplay && <p role="status" className="mt-2 text-xs text-ink-muted">{expiryDisplay}</p>}

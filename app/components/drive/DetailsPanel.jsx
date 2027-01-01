@@ -7,6 +7,7 @@ import * as m from 'framer-motion/m';
 import { X, Download, Pencil, Star, Link as LinkIcon, Eye } from 'lucide-react';
 import useDialog from '@/app/hooks/useDialog';
 import useMediaQuery from '@/app/hooks/useMediaQuery';
+import useThumbnail from '@/app/hooks/useThumbnail';
 import { driveApi } from '@/app/lib/driveClient';
 import { categoryOf } from '@/app/lib/fileTypes';
 import { formatFileSize } from '@/utils/formatFileSize';
@@ -33,8 +34,24 @@ function Header({ onClose }) {
   );
 }
 
+function Thumb({ target, scope }) {
+  const { ref, thumb } = useThumbnail(target.kind === 'file' ? target.item : null, scope);
+  return (
+    <div ref={ref} className="mb-4 flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-line bg-sunken">
+      {thumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumb} alt="" className="h-full w-full object-contain" />
+      ) : target.kind === 'folder' ? (
+        <FolderIcon size={44} />
+      ) : (
+        <FileTypeIcon name={target.item.name} mime={target.item.mime} size={40} />
+      )}
+    </div>
+  );
+}
+
 function Body({
-  target, isFile, file, category, thumb, meta, selectionCount, selectionBytes,
+  scope, target, isFile, file, category, meta, selectionCount, selectionBytes,
   onPreview, onDownload, onRename, onCopyLink, onToggleStar, isStarred,
 }) {
   if (!target) {
@@ -50,16 +67,7 @@ function Body({
 
   return (
     <>
-      <div className="mb-4 flex aspect-video items-center justify-center overflow-hidden rounded-xl border border-line bg-sunken">
-        {thumb ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={thumb} alt="" className="h-full w-full object-contain" />
-        ) : target.kind === 'folder' ? (
-          <FolderIcon size={44} />
-        ) : (
-          <FileTypeIcon name={target.item.name} mime={target.item.mime} size={40} />
-        )}
-      </div>
+      <Thumb target={target} scope={scope} />
 
       <h3 className="break-words text-sm font-semibold text-ink">{target.item.name}</h3>
       <p className="mt-0.5 text-xs capitalize text-ink-muted">
@@ -136,7 +144,6 @@ export default function DetailsPanel({
   isStarred,
 }) {
   const [meta, setMeta] = useState(null);
-  const [thumb, setThumb] = useState(null);
 
   // A column beside the grid when there is room, otherwise a modal sheet.
   const isWide = useMediaQuery('(min-width: 64rem)');
@@ -161,32 +168,13 @@ export default function DetailsPanel({
     };
   }, [open, isFile, file?.key, scope]);
 
-  // Private buckets have no public URL, so an image thumbnail needs a signed one.
-  useEffect(() => {
-    setThumb(null);
-    if (!open || category !== 'image' || !file?.key) return undefined;
-    if (file.url) {
-      setThumb(file.url);
-      return undefined;
-    }
-
-    let cancelled = false;
-    driveApi
-      .previewUrl(scope, file.key)
-      .then((res) => !cancelled && setThumb(res.url))
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [open, category, file?.key, file?.url, scope]);
-
   const body = (
     <Body
       target={target}
       isFile={isFile}
       file={file}
       category={category}
-      thumb={thumb}
+      scope={scope}
       meta={meta}
       selectionCount={selectionCount}
       selectionBytes={selectionBytes}

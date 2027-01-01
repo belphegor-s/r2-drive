@@ -20,3 +20,9 @@ export function clearSelection() {
   const selection = window.getSelection?.();
   if (selection && !selection.isCollapsed) selection.removeAllRanges();
 }
+
+/** Whether a click came from a finger. Older Safari does not say, so ask the device. */
+export function isTouch(event) {
+  const type = event?.nativeEvent?.pointerType;
+  return type ? type === 'touch' : window.matchMedia('(pointer: coarse)').matches;
+}

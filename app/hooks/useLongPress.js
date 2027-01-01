@@ -35,6 +35,11 @@ export default function useLongPress(onLongPress, { delay = 500 } = {}) {
     onTouchEnd: cancel,
     onTouchMove: move,
     onTouchCancel: cancel,
-    wasTriggered: () => triggered.current,
+    /** True once after a long press, to swallow the click that follows it. */
+    consume: () => {
+      const was = triggered.current;
+      triggered.current = false;
+      return was;
+    },
   };
 }

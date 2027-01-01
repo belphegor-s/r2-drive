@@ -7,7 +7,7 @@
 // a folder costs nothing.
 //
 // pdf.js is loaded lazily — it is ~350 KB and most folders contain no PDFs.
-import { TARGET_WIDTH, drawToThumbnail, canvasToDataUrl } from './thumbs';
+import { TARGET_WIDTH, drawToThumbnail, canvasToBlob } from './thumbs';
 
 let pdfjsPromise = null;
 
@@ -21,10 +21,10 @@ async function getPdfjs() {
 }
 
 /**
- * Render page 1 of a PDF to a JPEG data URL.
+ * Render page 1 of a PDF to a small JPEG.
  * @param {string} url         fetchable URL (public URL or presigned)
  * @param {AbortSignal} signal
- * @returns {Promise<string>}  data:image/jpeg;base64,…
+ * @returns {Promise<Blob>}
  */
 export async function renderPdfThumbnail(url, { signal } = {}) {
   const pdfjs = await getPdfjs();
@@ -53,9 +53,9 @@ export async function renderPdfThumbnail(url, { signal } = {}) {
     await page.render({ canvasContext: ctx, viewport }).promise;
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
 
-    const dataUrl = canvasToDataUrl(canvas);
+    const blob = await canvasToBlob(canvas);
     page.cleanup();
-    return dataUrl;
+    return blob;
   } finally {
     signal?.removeEventListener('abort', onAbort);
     try {

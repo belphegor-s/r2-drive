@@ -11,6 +11,7 @@ import { formatFileSize } from '@/utils/formatFileSize';
 import { FileTypeIcon } from './fileIcons';
 import TextPreview from './preview/TextPreview';
 import useDialog from '@/app/hooks/useDialog';
+import useThumbnail from '@/app/hooks/useThumbnail';
 
 const ZOOM_MIN = 0.2;
 const ZOOM_MAX = 8;
@@ -20,6 +21,20 @@ function IconButton({ title, onClick, disabled, children }) {
     <button type="button" onClick={onClick} disabled={disabled} title={title} aria-label={title} className="btn btn-neutral btn-icon">
       {children}
     </button>
+  );
+}
+
+function FilmThumb({ file, scope }) {
+  const { ref, thumb } = useThumbnail(file, scope);
+  return (
+    <span ref={ref} className="flex size-full items-center justify-center">
+      {thumb ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumb} alt="" className="size-full object-cover" decoding="async" />
+      ) : (
+        <FileTypeIcon name={file.name} mime={file.mime} size={18} />
+      )}
+    </span>
   );
 }
 
@@ -319,12 +334,7 @@ export default function PreviewModal({
                   i === index ? 'border-accent ring-1 ring-accent' : 'border-line opacity-60 hover:opacity-100 focus-visible:opacity-100'
                 }`}
               >
-                {f.url && categoryOf(f.mime || '', f.name) === 'image' ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={f.url} alt="" className="h-full w-full object-cover" loading="lazy" decoding="async" />
-                ) : (
-                  <FileTypeIcon name={f.name} mime={f.mime} size={18} />
-                )}
+                <FilmThumb file={f} scope={scope} />
               </button>
             ))}
           </div>

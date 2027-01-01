@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ExternalLink } from 'lucide-react';
 import Logo from '@/assets/logo/logo.svg';
 import CodeBlock from '@/app/components/docs/CodeBlock';
+import ContentsToggle from '@/app/components/docs/ContentsToggle';
 import DocsContents from '@/app/components/docs/DocsContents';
 import { openapi } from '@/lib/api/openapi';
 import { ERRORS } from '@/lib/api/errors';
@@ -192,10 +193,7 @@ export default function ApiDocsPage() {
             <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">API docs</h1>
             <p className="max-w-2xl text-ink-muted">Send files to private storage from any script, and get them back. Files are never public and never overwritten.</p>
             <p className="text-sm text-ink-muted">Base URL: <code className="break-all text-ink">{API_BASE_URL}</code></p>
-            <details className="rounded-xl border border-line bg-surface p-3 lg:hidden">
-              <summary className="cursor-pointer text-sm font-medium">Contents</summary>
-              <div className="mt-2"><DocsContents sections={SECTIONS} /></div>
-            </details>
+            <ContentsToggle><DocsContents sections={SECTIONS} /></ContentsToggle>
           </div>
 
           <Section id="quick-start" title="Quick start">

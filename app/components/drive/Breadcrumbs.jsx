@@ -15,7 +15,7 @@ function Crumb({ crumb, isLast, onNavigate, onDropItems }) {
       onClick={() => onNavigate(crumb.prefix)}
       {...dropProps}
       aria-current={isLast ? 'location' : undefined}
-      className={`btn btn-ghost btn-sm px-2 text-sm ${over ? 'bg-accent/25 ring-1 ring-accent' : ''} ${isLast ? 'font-semibold !text-ink' : 'font-normal'}`}
+      className={`btn btn-ghost btn-sm px-2 text-base ${over ? 'bg-accent/25 ring-1 ring-accent' : ''} ${isLast ? 'font-medium !text-ink' : 'font-normal'}`}
       title={crumb.prefix || 'Drive root'}
     >
       {crumb.icon}

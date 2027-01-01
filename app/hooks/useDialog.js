@@ -46,6 +46,8 @@ export default function useDialog(open, onClose) {
     const onKeyDown = (e) => {
       if (stack[stack.length - 1] !== entry || e.isComposing) return;
       if (e.key === 'Escape') {
+        // An open dropdown inside the dialog closes first.
+        if (e.target.closest?.('[data-select-open]')) return;
         e.preventDefault();
         e.stopPropagation();
         close.current?.();

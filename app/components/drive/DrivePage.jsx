@@ -13,6 +13,7 @@ import Navbar from '@/app/components/Navbar';
 import Sidebar from './Sidebar';
 import Breadcrumbs from './Breadcrumbs';
 import Toolbar from './Toolbar';
+import ViewControls from './ViewControls';
 import FileGrid from './FileGrid';
 import FileList from './FileList';
 import FilterBar from './FilterBar';
@@ -41,7 +42,8 @@ import { uploadEntries, fileListToEntries, snapshotDataTransferEntries, walkSnap
 import { noteFile } from '@/app/lib/notes';
 import { categoryOf } from '@/app/lib/fileTypes';
 import { DRAG_MIME } from '@/app/lib/dnd';
-import { clearSelection } from '@/app/lib/interaction';
+import { clearSelection, isTouch } from '@/app/lib/interaction';
+import { verticalNeighbor } from '@/app/lib/itemNav';
 import { relPathFromKey, keyFromRelPath, folderOfRelPath, fileLink } from '@/app/lib/driveLinks';
 import { MOD_LABEL, formatCombo, getShortcut } from '@/app/lib/shortcuts';
 import { formatCompactBytes } from '@/utils/formatFileSize';
@@ -304,6 +306,10 @@ export default function DrivePage({ scope }) {
     setCursorIndex(-1);
     setFilterCat(null);
   }, [prefix, scope, viewMode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    contentRef.current?.scrollTo(0, 0);
+  }, [prefix, scope, viewMode, view]);
 
   useEffect(() => {
     if (viewMode !== 'recent') return;
@@ -878,14 +884,6 @@ export default function DrivePage({ scope }) {
   );
 
   // ─── Cursor movement ─────────────────────────────────────────────────────
-  const gridColumns = useCallback(() => {
-    if (view !== 'grid') return 1;
-    const grid = contentRef.current?.querySelector('[data-grid]');
-    if (!grid) return 1;
-    const cols = window.getComputedStyle(grid).gridTemplateColumns;
-    return Math.max(1, cols.split(' ').filter(Boolean).length);
-  }, [view]);
-
   // Real focus travels with the cursor, so a screen reader hears each item.
   const focusItem = useCallback((index) => {
     const el = contentRef.current?.querySelector(`[data-item-index="${index}"]`);
@@ -893,11 +891,15 @@ export default function DrivePage({ scope }) {
     el?.scrollIntoView({ block: 'nearest' });
   }, []);
 
+  // `axis` is 'x' for the next item in order, 'y' for the one a row away.
   const moveCursor = useCallback(
-    (delta, { extend = false } = {}) => {
-      if (allCurrentIds.length === 0) return;
-      const from = cursorIndex < 0 ? (delta > 0 ? -1 : allCurrentIds.length) : cursorIndex;
-      const next = Math.max(0, Math.min(allCurrentIds.length - 1, from + delta));
+    (direction, { axis = 'y', extend = false } = {}) => {
+      const last = allCurrentIds.length - 1;
+      if (last < 0) return;
+      let next;
+      if (cursorIndex < 0) next = direction > 0 ? 0 : last;
+      else if (axis === 'y') next = verticalNeighbor(contentRef.current, cursorIndex, direction);
+      else next = Math.max(0, Math.min(last, cursorIndex + direction));
       setCursorIndex(next);
 
       const id = allCurrentIds[next];
@@ -921,12 +923,21 @@ export default function DrivePage({ scope }) {
   );
 
   // ─── Item handlers ───────────────────────────────────────────────────────
-  const onItemClick = ({ id, index, ids, e }) => {
+  const onItemSelect = ({ id, index, ids, e }) => {
     setCursorIndex(index);
     selection.click(id, index, ids, e);
   };
 
-  const onItemOpen = ({ kind, item }) => {
+  // A tap opens, as in any phone file app, until something is selected; from
+  // then on taps add to the selection.
+  const onItemClick = ({ kind, item, ...rest }) => {
+    if (isTouch(rest.e) && selection.size === 0) onItemOpen({ kind, item });
+    else onItemSelect(rest);
+  };
+
+  const onItemOpen = ({ kind, item, e }) => {
+    // On touch the first tap already did this.
+    if (e && isTouch(e)) return;
     // Safety net: if anything did slip through, do not leave it highlighted
     // behind the preview.
     clearSelection();
@@ -1051,10 +1062,10 @@ export default function DrivePage({ scope }) {
       toggleView: () => setView(view === 'grid' ? 'list' : 'grid'),
       toggleDetails: () => setDetailsOpen(!detailsOpen),
 
-      cursorDown: () => moveCursor(view === 'grid' ? gridColumns() : 1),
-      cursorUp: () => moveCursor(view === 'grid' ? -gridColumns() : -1),
-      cursorRight: () => moveCursor(1),
-      cursorLeft: () => moveCursor(-1),
+      cursorDown: () => moveCursor(1),
+      cursorUp: () => moveCursor(-1),
+      cursorRight: () => moveCursor(1, { axis: 'x' }),
+      cursorLeft: () => moveCursor(-1, { axis: 'x' }),
       cursorFirst: () => jumpCursor('first'),
       cursorLast: () => jumpCursor('last'),
       open: openCursorItem,
@@ -1065,8 +1076,8 @@ export default function DrivePage({ scope }) {
       toggleSelect: () => {
         if (cursorIndex >= 0) selection.toggle(allCurrentIds[cursorIndex]);
       },
-      extendDown: () => moveCursor(view === 'grid' ? gridColumns() : 1, { extend: true }),
-      extendUp: () => moveCursor(view === 'grid' ? -gridColumns() : -1, { extend: true }),
+      extendDown: () => moveCursor(1, { extend: true }),
+      extendUp: () => moveCursor(-1, { extend: true }),
       clear: () => {
         selection.clear();
         ctxMenu.close();
@@ -1203,6 +1214,7 @@ export default function DrivePage({ scope }) {
     tabStop: Math.max(0, Math.min(cursorIndex, allCurrentIds.length - 1)),
     onItemFocus: setCursorIndex,
     onItemClick,
+    onItemSelect,
     onItemOpen,
     onItemContext,
     onDragStartItem,
@@ -1210,6 +1222,8 @@ export default function DrivePage({ scope }) {
     onToggleStar: toggleStar,
     isStarred: starred.isStarred,
     isCut: clipboard.isCut,
+    sort,
+    onSort: setSort,
   };
 
   return (
@@ -1287,7 +1301,7 @@ export default function DrivePage({ scope }) {
             {scope === 'private' ? 'Private drive' : 'Public drive'}
             {viewMode === 'browse' ? prefix && `: ${prefix}` : `: ${viewMode}`}
           </h1>
-          <div className="flex shrink-0 flex-col gap-2 border-b border-line bg-canvas px-3 pb-2 pt-3 sm:gap-3 sm:px-6 sm:pb-3 sm:pt-4">
+          <div className="flex shrink-0 flex-col gap-2 px-3 pb-2 pt-3 sm:gap-3 sm:px-6 sm:pt-4">
             {clipboard.has && (
               <div className="flex items-center">
                 <button type="button" onClick={() => doPaste()} className="btn btn-neutral">
@@ -1300,10 +1314,8 @@ export default function DrivePage({ scope }) {
             )}
 
             <Toolbar
-              view={view}
-              setView={setView}
-              sort={sort}
-              setSort={setSort}
+              scope={scope}
+              canUploadFolder={canUploadFolder}
               onNewFolder={() => setNewFolderOpen(true)}
               onNewNote={openNote}
               onUploadFiles={onUploadFiles}
@@ -1319,19 +1331,24 @@ export default function DrivePage({ scope }) {
               disabled={viewMode !== 'browse'}
             />
 
-            {viewMode !== 'browse' ? (
-              <div className="flex items-center gap-3 text-sm">
-                <p className="min-w-0 flex-1">
-                  <span className="font-semibold">{viewMode === 'recent' ? 'Recent' : 'Starred'}</span>
-                  <span className="ml-2 text-ink-muted max-sm:hidden">
-                    {viewMode === 'recent' ? 'The files you changed most recently' : 'Kept on this device'}
-                  </span>
-                </p>
-                <button type="button" onClick={() => setViewMode('browse')} className="btn btn-neutral btn-sm">Back to files</button>
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                {viewMode === 'browse' ? (
+                  <Breadcrumbs scope={scope} prefix={prefix} onNavigate={navigate} onDropItems={onDropIntoFolder} />
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <p className="min-w-0 truncate">
+                      <span className="text-lg font-semibold">{viewMode === 'recent' ? 'Recent' : 'Starred'}</span>
+                      <span className="ml-2 text-sm text-ink-muted max-lg:hidden">
+                        {viewMode === 'recent' ? 'The files you changed most recently' : 'Kept on this device'}
+                      </span>
+                    </p>
+                    <button type="button" onClick={() => setViewMode('browse')} className="btn btn-neutral btn-sm">Back to files</button>
+                  </div>
+                )}
               </div>
-            ) : (
-              <Breadcrumbs scope={scope} prefix={prefix} onNavigate={navigate} onDropItems={onDropIntoFolder} />
-            )}
+              <ViewControls view={view} setView={setView} sort={sort} setSort={setSort} />
+            </div>
 
             <FilterBar counts={categoryCounts} active={filterCat} onChange={setFilterCat} />
           </div>
@@ -1340,7 +1357,7 @@ export default function DrivePage({ scope }) {
               padding or a grid gap would otherwise seed a selection here, which
               is the ancestor the browser falls back to. Matches Finder/Drive,
               where grid text is not selectable; use Details to copy a key. */}
-          <div ref={contentRef} className="custom-scrollbar flex-1 select-none overflow-y-auto px-3 pt-3 pb-32 sm:px-6 sm:pt-6">
+          <div ref={contentRef} className="custom-scrollbar flex-1 select-none overflow-y-auto px-3 pt-2 pb-32 sm:px-6">
             {isLoading ? (
               view === 'grid' ? <GridSkeleton /> : <ListSkeleton />
             ) : listError && viewMode === 'browse' ? (
@@ -1512,8 +1529,10 @@ function EmptyState({ viewMode, filterCat, onClearFilter, onUpload }) {
 function Empty({ icon: Icon = FolderOpen, title, hint, children }) {
   return (
     <div className="flex flex-col items-center justify-center py-24 text-center text-ink-muted">
-      <Icon size={32} strokeWidth={1.5} aria-hidden className="mb-3 text-ink-faint" />
-      <p className="text-sm font-medium text-ink">{title}</p>
+      <span className="mb-4 flex size-20 items-center justify-center rounded-full bg-surface">
+        <Icon size={32} strokeWidth={1.5} aria-hidden className="text-ink-muted" />
+      </span>
+      <p className="text-base font-medium text-ink">{title}</p>
       <p className="mt-1 max-w-xs text-sm">{hint}</p>
       {children}
     </div>
