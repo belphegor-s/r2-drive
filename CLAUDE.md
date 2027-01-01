@@ -215,7 +215,8 @@ is rendered from the URL alone, which is what makes a pasted link reopen the fil
 they cannot drift. To add a shortcut: append to `SHORTCUTS`, then supply a
 handler keyed by its `id` in `DrivePage`. A binding with no handler is inert.
 
-- `mod` resolves to ⌘ on Apple, Ctrl elsewhere.
+- `mod` resolves to ⌘ on Apple, Ctrl elsewhere. Anything rendered at page load must
+  show it with `ModKey`, not `MOD_LABEL`: the server does not know the device.
 - Single-key bindings are suppressed while focus is in an input unless the entry
   sets `allowInInput`.
 - Punctuation keys skip the Shift comparison (`?` *is* Shift+/), except when the

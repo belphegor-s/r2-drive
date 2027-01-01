@@ -1,7 +1,7 @@
 'use client';
 
 import { Menu, PanelRight, RefreshCw, Search } from 'lucide-react';
-import { MOD_LABEL } from '@/app/lib/shortcuts';
+import ModKey from './ModKey';
 import NewMenu from './NewMenu';
 
 /** The top row: create, search, and what the page shows around the files. */
@@ -62,7 +62,7 @@ export default function Toolbar({
       <button type="button" onClick={onOpenPalette} className="search-trigger" aria-haspopup="dialog">
         <Search aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">Search {scope} drive</span>
-        <kbd aria-hidden className="kbd hidden sm:inline-flex">{MOD_LABEL} K</kbd>
+        <kbd aria-hidden className="kbd hidden sm:inline-flex"><ModKey /> K</kbd>
       </button>
 
       <div className="ml-auto flex items-center gap-1">
