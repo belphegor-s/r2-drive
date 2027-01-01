@@ -21,8 +21,23 @@ export function clearSelection() {
   if (selection && !selection.isCollapsed) selection.removeAllRanges();
 }
 
-/** Whether a click came from a finger. Older Safari does not say, so ask the device. */
+let lastPress = '';
+if (typeof document !== 'undefined') {
+  document.addEventListener('pointerdown', (e) => { lastPress = e.pointerType; }, { capture: true, passive: true });
+}
+
+/**
+ * What caused a click: 'mouse', 'touch', 'pen', or '' for a keyboard or assistive tech.
+ *
+ * Never read `pointerType` from the click itself. iOS Safari says "mouse" for a tap
+ * (WebKit bug 282988) and older versions say nothing; the press before it is right.
+ */
+export function clickSource(event) {
+  return event?.detail ? lastPress : '';
+}
+
+/** Whether a click came from a finger. Without a press to go by, ask the device. */
 export function isTouch(event) {
-  const type = event?.nativeEvent?.pointerType;
-  return type ? type === 'touch' : window.matchMedia('(pointer: coarse)').matches;
+  const source = clickSource(event);
+  return source ? source === 'touch' : window.matchMedia('(pointer: coarse)').matches;
 }

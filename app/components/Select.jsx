@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
+import { clickSource } from '@/app/lib/interaction';
 
 const EDGE = 8; // px kept free at the window edges
 const GAP = 4;
@@ -73,20 +74,26 @@ export default function Select({ id, value, options, onChange, disabled, icon: I
     const inside = (e) => e.target instanceof Node && (listRef.current?.contains(e.target) || buttonRef.current?.contains(e.target));
     const close = () => setOpen(false);
     const onPointerDown = (e) => !inside(e) && close();
-    // The list is pinned to the window, so it would drift from its button.
-    const onScroll = (e) => !inside(e) && close();
+    // The list is pinned to the window, so it would drift from its button. Close only
+    // if the button did move: iOS also sends these events when its toolbar resizes.
+    const start = buttonRef.current.getBoundingClientRect();
+    const onMove = (e) => {
+      if (inside(e)) return;
+      const at = buttonRef.current.getBoundingClientRect();
+      if (Math.abs(at.top - start.top) > 1 || Math.abs(at.left - start.left) > 1 || at.width !== start.width) close();
+    };
     const onPointerUp = () => {
       dragging.current = false;
     };
     document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('pointerup', onPointerUp);
-    window.addEventListener('scroll', onScroll, true);
-    window.addEventListener('resize', close);
+    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onMove);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('pointerup', onPointerUp);
-      window.removeEventListener('scroll', onScroll, true);
-      window.removeEventListener('resize', close);
+      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onMove);
     };
   }, [open]);
 
@@ -154,10 +161,15 @@ export default function Select({ id, value, options, onChange, disabled, icon: I
           if (open) setOpen(false);
           else show();
         }}
+        // Safari takes focus away from a pressed button, and losing it closes the list.
+        onMouseDown={(e) => {
+          e.preventDefault();
+          e.currentTarget.focus({ preventScroll: true });
+        }}
         onClick={(e) => {
           // The mouse was handled on press; this is touch and assistive tech.
           e.currentTarget.focus({ preventScroll: true });
-          if (e.nativeEvent.pointerType === 'mouse') return;
+          if (clickSource(e) === 'mouse') return;
           if (open) setOpen(false);
           else show();
         }}

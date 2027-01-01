@@ -285,6 +285,8 @@ plain window resize will not reveal mobile bugs.
 - **A tap opens** on touch until something is selected, then taps select. The type
   icon (grid) or checkbox (list) selects on any device. With a mouse, click selects
   and double-click opens.
+- **Never read `pointerType` from a click.** iOS Safari reports a tap as `mouse`. Use
+  `clickSource` or `isTouch` from `app/lib/interaction.js`.
 - An `xs` breakpoint (26rem) exists for rows that are dense on small phones.
 
 ## Operation budget
