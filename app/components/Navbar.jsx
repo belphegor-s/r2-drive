@@ -5,14 +5,20 @@ import { signOut } from 'next-auth/react';
 import { usePathname } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
-import { Globe, KeyRound, Lock, LogOut, Keyboard, CircleUserRound } from 'lucide-react';
+import { Globe, KeyRound, Lock, LogOut, Keyboard } from 'lucide-react';
 import useMenu from '@/app/hooks/useMenu';
 import Logo from '@/assets/logo/logo.svg';
+import AvatarImage from '@/assets/avatar.webp';
 
 const DRIVES = [
   { href: '/upload/private', icon: Lock, label: 'Private' },
   { href: '/upload/public', icon: Globe, label: 'Public' },
 ];
+
+// Already a small WebP, so it skips the image optimizer.
+function Avatar() {
+  return <Image src={AvatarImage} alt="" unoptimized draggable={false} className="size-full rounded-full object-cover" />;
+}
 
 // Below `md` the account actions fold into one button, which leaves the drive
 // tabs room to sit in the center of the bar.
@@ -32,9 +38,9 @@ function AccountMenu({ isTokens }) {
   }, [open]);
 
   return (
-    <div ref={wrapRef} className="relative md:hidden">
-      <button type="button" onClick={() => setOpen((v) => !v)} className="btn btn-neutral btn-icon" title="Account menu" aria-label="Account menu" aria-haspopup="menu" aria-expanded={open}>
-        <CircleUserRound aria-hidden />
+    <div ref={wrapRef} className="relative flex md:hidden">
+      <button type="button" onClick={() => setOpen((v) => !v)} className="btn btn-neutral btn-icon rounded-full" title="Account menu" aria-label="Account menu" aria-haspopup="menu" aria-expanded={open}>
+        <Avatar />
       </button>
       {open && (
         <div {...menuProps} aria-label="Account menu" className="menu overlay absolute right-0 top-full mt-2 min-w-44 rounded-xl">
@@ -91,6 +97,9 @@ const Navbar = ({ onShowShortcuts }) => {
             <LogOut aria-hidden />
             Sign out
           </button>
+          <span className="size-(--control) shrink-0 rounded-full border border-line-strong">
+            <Avatar />
+          </span>
         </div>
       </div>
     </header>
